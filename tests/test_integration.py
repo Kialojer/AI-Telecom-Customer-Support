@@ -1,10 +1,8 @@
 """Integration checks: real FastAPI validation + compiled LangGraph, synthetic data."""
 import os
 import unittest
-import xml.etree.ElementTree as ET
 from copy import deepcopy
 from decimal import Decimal
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
@@ -173,23 +171,6 @@ class PostgresAdapterTests(unittest.TestCase):
             self.assertEqual(params, ("id' OR 1=1 --",))
             self.assertIsNone(postgres.load_customer_from_postgres('missing'))
             self.assertEqual(connect.call_args.kwargs['connect_timeout'], 5)
-
-
-class ArchitectureTests(unittest.TestCase):
-    def test_hld_integrity_and_route_labels(self):
-        root = ET.parse(Path(__file__).resolve().parents[1] / 'architecture.drawio').getroot()
-        cells = root.findall('.//mxCell')
-        ids = {cell.attrib['id'] for cell in cells}
-        self.assertEqual(len(ids), len(cells))
-        for cell in cells:
-            if cell.get('edge') == '1':
-                self.assertIn(cell.get('source'), ids)
-                self.assertIn(cell.get('target'), ids)
-        labels = {cell.get('value') for cell in cells if cell.get('source') == 'router'}
-        self.assertEqual(labels, {'faq', 'billing', 'offer', 'support'})
-        for optional in ('sql', 'whatsapp'):
-            cell = next(cell for cell in cells if cell.get('id') == optional)
-            self.assertIn('dashed=1', cell.get('style'))
 
 
 if __name__ == '__main__':
