@@ -10,8 +10,7 @@ no GitHub e no currículo; a implantação não é necessária.
 
 | Arquivo | Finalidade |
 | --- | --- |
-| `architecture.drawio` | Arquitetura de alto nível (HLD) editável no diagrams.net, em XML sem compressão |
-| `graph.py` | Classificação e fluxos de perguntas frequentes, faturamento, ofertas e suporte com LangGraph |
+| `graph.py` | Orquestracao com LangGraph, integracao OpenAI LLM, memoria multi-turn (`UUID`) e guardrails LGPD |
 | `postgres.py` | Perfis fictícios aleatórios de clientes, DDL de referência e consulta SQL opcional |
 | `main.py` | Entrada da demonstração com FastAPI e resposta JSON tipada |
 | `requirements.txt` | Faixas de versões das dependências; não é um arquivo de versões fixadas (lockfile) |
@@ -25,13 +24,16 @@ no GitHub e no currículo; a implantação não é necessária.
 1. A demonstração recebe uma mensagem por `POST /webhook/demo`.
 2. `get_random_customer()` seleciona um dos três perfis fictícios.
 3. O FastAPI passa os dados desse perfil ao fluxo compilado do LangGraph.
-4. Um classificador simples por palavras-chave em português direciona a mensagem
-   para perguntas frequentes, faturamento, ofertas ou suporte. A correspondência
-   ignora acentos e diferenças entre maiúsculas e minúsculas, respeita os limites
-   das palavras e aceita espaços em branco repetidos nas expressões. A prioridade
-   é suporte, depois faturamento, ofertas e, por último, perguntas frequentes.
-5. O grafo retorna uma resposta e, quando aplicável, uma fila simulada de
-   encaminhamento para atendimento humano, em JSON.
+4. Um classificador híbrido (palavras-chave determinísticas de alta prioridade +
+   classificação via **OpenAI LLM** quando `OPENAI_API_KEY` está configurada) direciona a
+   mensagem para perguntas frequentes (`faq`), faturamento (`billing`), ofertas (`offer`)
+   ou suporte (`support`).
+5. Cada nó gera a resposta com **OpenAI (`gpt-4o-mini` por padrão)** ancorada nos fatos
+   determinísticos do perfil/catálogo — ou usa fallback determinístico automático quando
+   `OPENAI_API_KEY` não está definida (ideal para CI e testes offline). Também aceita
+   `OPENAI_BASE_URL` para servidores locais compatíveis com a API OpenAI (On-Premise).
+6. O grafo mantém memória de conversa multi-turn via `MemorySaver` e `thread_id` (`UUID`),
+   retornando a resposta e, quando aplicável, `handoff: true` e a fila simulada em JSON.
 
 Os nós do grafo não fazem consultas ao banco de dados. O adaptador opcional para
 PostgreSQL usa uma consulta parametrizada e fica separado do fluxo padrão com
@@ -39,21 +41,17 @@ dados fictícios. O DDL está definido em `postgres.py`; nenhuma tabela é criad
 automaticamente.
 
 O fluxo de ofertas exige consentimento explícito de marketing, com o valor
-booleano `True`, em cada requisição, antes de acessar o cache do catálogo.
-Consentimento ausente ou em formato inválido impede a apresentação de ofertas.
-O fluxo usa um cache limitado na aplicação para textos de catálogo previamente
-carregados, com chaves formadas pelos interesses e pela versão do catálogo. Isso
-ilustra uma forma de reutilização de contexto inspirada em CAG. Não há chamadas
-a LLMs, contagem de tokens, cache de prompts/KV de provedores, embeddings, banco
-vetorial nem memória persistente de conversas. Portanto, esta demonstração não
-apresenta economia medida de tokens nem geração de conteúdo por IA. Alterar
-`CATALOGUE_VERSION` faz com que novas chaves de cache sejam usadas; reiniciar a
-aplicação também limpa o cache.
+booleano `True`, em cada requisição, antes de acessar o cache do catálogo ou
+enviar qualquer oferta ao LLM. Consentimento ausente ou em formato inválido
+impede a apresentação de ofertas (fail-closed). O fluxo usa um cache limitado
+na aplicação (`@lru_cache`, até 32 entradas) apenas para textos públicos de
+catálogo, com chaves formadas pelos interesses e por `CATALOGUE_VERSION`, sem
+armazenar dados pessoais no cache.
 
-Cada requisição seleciona um novo perfil aleatório. Não há identificação da
-conversa nem histórico entre requisições. O encaminhamento do suporte é indicado
-por um campo na resposta; não cria um chamado nem transfere a conversa para um
-atendente real. O faturamento apenas lê os dados fictícios do perfil recebido.
+Cada requisição aceita um `thread_id` (`UUID`) opcional para continuar o histórico
+da conversa em memória; se omitido, um novo `UUID` é gerado automaticamente. O
+encaminhamento do suporte é indicado por `handoff: true` e `queue: "customer_service"`.
+O faturamento lê os dados fictícios do perfil recebido.
 
 ## Arquitetura de alto nível (HLD)
 
@@ -94,9 +92,9 @@ flowchart TB
 
 As setas contínuas representam o fluxo implementado. As setas tracejadas indicam
 integrações opcionais ou futuras. O grafo recebe os dados do perfil e não consulta
-o banco de dados. Não há LLM, memória persistente, cobrança real ou transferência
-para um atendente real. A versão editável no diagrams.net continua disponível no
-arquivo `architecture.drawio`.
+o banco de dados diretamente. Quando `OPENAI_API_KEY` está configurada, o LangGraph
+chama a API da OpenAI (ou endpoint local via `OPENAI_BASE_URL`) com memória
+multi-turn por `UUID`; sem a chave, opera em modo fallback determinístico.
 
 ## Revisar sem executar
 
@@ -114,6 +112,10 @@ python -m venv .venv
 # Windows PowerShell: .\.venv\Scripts\Activate.ps1
 # macOS/Linux: source .venv/bin/activate
 python -m pip install -r requirements.txt
+# Opcional: ative o LLM da OpenAI (sem a chave, usa fallback deterministico)
+# PowerShell: $env:OPENAI_API_KEY="sk-..."
+# Opcional: $env:OPENAI_MODEL="gpt-4o-mini"
+# Opcional (LLM local On-Premise): $env:OPENAI_BASE_URL="http://localhost:11434/v1"
 python -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
