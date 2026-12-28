@@ -8,9 +8,12 @@ from functools import lru_cache
 from operator import add
 from typing import Annotated, Literal, TypedDict
 from unicodedata import combining, normalize
+from dotenv import load_dotenv
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 from openai import OpenAI
+
+load_dotenv()
 
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 VALID_INTENTS = ("support", "billing", "offer", "faq")
@@ -40,6 +43,11 @@ def _get_openai_client() -> tuple[OpenAI, str] | None:
     model = os.environ.get("OPENAI_MODEL", DEFAULT_OPENAI_MODEL).strip() or DEFAULT_OPENAI_MODEL
     base_url = os.environ.get("OPENAI_BASE_URL", "").strip() or None
     client = OpenAI(api_key=api_key, base_url=base_url) if base_url else OpenAI(api_key=api_key)
+    tracing_enabled = os.environ.get("LANGSMITH_TRACING", "").strip().casefold() == "true"
+    has_ls_key = bool(os.environ.get("LANGSMITH_API_KEY", "").strip())
+    if tracing_enabled and has_ls_key:
+        from langsmith.wrappers import wrap_openai
+        client = wrap_openai(client)
     return client, model
 
 
