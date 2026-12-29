@@ -213,5 +213,57 @@ class OpenAILLMTests(unittest.TestCase):
         openai_cls.assert_called_with(api_key='sk-local', base_url='http://localhost:11434/v1')
 
 
+class InteractiveUITests(unittest.TestCase):
+    """Verify two-panel UI route, customer listing, and /api/chat upsell + trace contract."""
+
+    def setUp(self):
+        self.client = TestClient(main.app)
+        self._env_patch = patch.dict(os.environ, {'OPENAI_API_KEY': ''})
+        self._env_patch.start()
+        self.addCleanup(self._env_patch.stop)
+
+    def test_ui_homepage_and_customers_endpoint(self):
+        home = self.client.get('/')
+        self.assertEqual(home.status_code, 200)
+        self.assertIn('LangGraph Workflow', home.text)
+
+        cust = self.client.get('/api/customers')
+        self.assertEqual(cust.status_code, 200)
+        self.assertEqual(len(cust.json()['customers']), 3)
+
+    def test_chat_endpoint_returns_department_upsell_and_trace(self):
+        # Consented billing query -> eligible upsell
+        res = self.client.post('/api/chat', json={
+            'message': 'Quero minha fatura',
+            'customer_id': 'demo-ana',
+        })
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data['intent'], 'billing')
+        self.assertTrue(data['upsell']['eligible'])
+        self.assertIn('classify', data['trace_nodes'])
+
+        # Support query -> upsell paused for human handoff
+        res_sup = self.client.post('/api/chat', json={
+            'message': 'Minha internet esta lenta',
+            'customer_id': 'demo-ana',
+            'thread_id': data['thread_id'],
+        })
+        sup_data = res_sup.json()
+        self.assertEqual(sup_data['intent'], 'support')
+        self.assertTrue(sup_data['handoff'])
+        self.assertFalse(sup_data['upsell']['eligible'])
+        self.assertEqual(sup_data['upsell']['reason'], 'handoff_priority')
+
+        # Non-consented customer (Carla) -> LGPD blocked upsell
+        res_lgpd = self.client.post('/api/chat', json={
+            'message': 'Ola',
+            'customer_id': 'demo-carla',
+        })
+        lgpd_data = res_lgpd.json()
+        self.assertFalse(lgpd_data['upsell']['eligible'])
+        self.assertEqual(lgpd_data['upsell']['reason'], 'lgpd_no_consent')
+
+
 if __name__ == '__main__':
     unittest.main()
