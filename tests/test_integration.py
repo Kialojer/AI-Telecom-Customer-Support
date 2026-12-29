@@ -17,7 +17,7 @@ class DemoIntegrationTests(unittest.TestCase):
         self.client = TestClient(main.app)
         self.customer = deepcopy(postgres.DEMO_CUSTOMERS[0])
         graph.cached_offer.cache_clear()
-        self._env_patch = patch.dict(os.environ, {'OPENAI_API_KEY': ''})
+        self._env_patch = patch.dict(os.environ, {'OPENAI_API_KEY': '', 'LANGSMITH_TRACING': 'false'})
         self._env_patch.start()
         self.addCleanup(self._env_patch.stop)
 

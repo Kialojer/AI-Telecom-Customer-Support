@@ -15,6 +15,11 @@ from openai import OpenAI
 
 load_dotenv()
 
+if os.environ.get("LANGSMITH_TRACING", "").strip().casefold() == "true" and os.environ.get("LANGSMITH_API_KEY", "").strip():
+    os.environ.setdefault("LANGCHAIN_TRACING_V2", "true")
+    os.environ.setdefault("LANGCHAIN_API_KEY", os.environ["LANGSMITH_API_KEY"].strip())
+    os.environ.setdefault("LANGCHAIN_CALLBACKS_BACKGROUND", "false")
+
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 VALID_INTENTS = ("support", "billing", "offer", "faq")
 class Customer(TypedDict):
@@ -39,20 +44,43 @@ class AgentState(TypedDict, total=False):
     handoff: bool
     queue: str | None
 
-def _get_openai_client() -> tuple[OpenAI, str] | None:
-    """Return an OpenAI client and model name when OPENAI_API_KEY is configured."""
+def _langsmith_enabled() -> bool:
+    tracing_enabled = os.environ.get("LANGSMITH_TRACING", "").strip().casefold() == "true"
+    has_ls_key = bool(os.environ.get("LANGSMITH_API_KEY", "").strip())
+    return tracing_enabled and has_ls_key
+
+
+def _flush_langsmith() -> None:
+    """Flush LangSmith traces synchronously before serverless containers freeze."""
+    if not _langsmith_enabled():
+        return
+    try:
+        from langchain_core.tracers.langchain import wait_for_all_tracers
+        wait_for_all_tracers()
+    except Exception:
+        pass
+    try:
+        from langsmith import get_tracing_context
+        ctx = get_tracing_context()
+        client = ctx.get("client")
+        if client is not None and hasattr(client, "flush"):
+            client.flush()
+    except Exception:
+        pass
+
+
+def _get_openai_client() -> tuple[OpenAI, str, bool] | None:
+    """Return (OpenAI client, model, is_hosted_openai) when OPENAI_API_KEY is configured."""
     api_key = os.environ.get("OPENAI_API_KEY", "").strip()
     if not api_key:
         return None
     model = os.environ.get("OPENAI_MODEL", DEFAULT_OPENAI_MODEL).strip() or DEFAULT_OPENAI_MODEL
     base_url = os.environ.get("OPENAI_BASE_URL", "").strip() or None
     client = OpenAI(api_key=api_key, base_url=base_url) if base_url else OpenAI(api_key=api_key)
-    tracing_enabled = os.environ.get("LANGSMITH_TRACING", "").strip().casefold() == "true"
-    has_ls_key = bool(os.environ.get("LANGSMITH_API_KEY", "").strip())
-    if tracing_enabled and has_ls_key:
+    if _langsmith_enabled():
         from langsmith.wrappers import wrap_openai
         client = wrap_openai(client)
-    return client, model
+    return client, model, base_url is None
 
 
 def classify_intent_with_llm(message: str) -> Literal["support", "billing", "offer", "faq"]:
@@ -60,7 +88,8 @@ def classify_intent_with_llm(message: str) -> Literal["support", "billing", "off
     cfg = _get_openai_client()
     if cfg is None:
         return "faq"
-    client, model = cfg
+    client, model, is_hosted = cfg
+    kwargs = {"store": True} if is_hosted else {}
     response = client.chat.completions.create(
         model=model,
         temperature=0,
@@ -77,6 +106,7 @@ def classify_intent_with_llm(message: str) -> Literal["support", "billing", "off
             },
             {"role": "user", "content": message},
         ],
+        **kwargs,
     )
     raw = (response.choices[0].message.content or "").strip().casefold()
     if raw in VALID_INTENTS:
@@ -142,7 +172,7 @@ def generate_llm_reply(state: AgentState, grounded_fact: str) -> str:
     cfg = _get_openai_client()
     if cfg is None:
         return grounded_fact
-    client, model = cfg
+    client, model, is_hosted = cfg
     customer = state["customer"]
     lang = state.get("lang", "pt")
     lang_instruction = (
@@ -176,10 +206,12 @@ def generate_llm_reply(state: AgentState, grounded_fact: str) -> str:
         "keep the response concise (2-3 sentences)."
     )
     history = state.get("messages") or [{"role": "user", "content": state["message"]}]
+    kwargs = {"store": True} if is_hosted else {}
     response = client.chat.completions.create(
         model=model,
         temperature=0.4,
         messages=[{"role": "system", "content": system_prompt}, *history],
+        **kwargs,
     )
     content = (response.choices[0].message.content or "").strip()
     return content or grounded_fact
@@ -348,17 +380,20 @@ def respond(
 ) -> AgentState:
     """Receive an already loaded customer snapshot; the graph never queries SQL."""
     tid = thread_id or str(uuid.uuid4())
-    return graph.invoke(
-        {
-            "customer": customer,
-            "message": message,
-            "lang": lang,
-            "thread_id": tid,
-            "messages": [{"role": "user", "content": message}],
-            "handoff": False,
-            "queue": None,
-            "resolved_signal": False,
-            "upsell_offer": None,
-        },
-        config={"configurable": {"thread_id": tid}},
-    )
+    try:
+        return graph.invoke(
+            {
+                "customer": customer,
+                "message": message,
+                "lang": lang,
+                "thread_id": tid,
+                "messages": [{"role": "user", "content": message}],
+                "handoff": False,
+                "queue": None,
+                "resolved_signal": False,
+                "upsell_offer": None,
+            },
+            config={"configurable": {"thread_id": tid}},
+        )
+    finally:
+        _flush_langsmith()
