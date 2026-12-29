@@ -28,6 +28,7 @@ class Customer(TypedDict):
 class AgentState(TypedDict, total=False):
     customer: Customer
     message: str
+    lang: Literal["pt", "en"]
     thread_id: str
     messages: Annotated[list[dict[str, str]], add]
     intent: Literal["support", "billing", "offer", "faq"]
@@ -81,7 +82,7 @@ def classify_intent_with_llm(message: str) -> Literal["support", "billing", "off
 
 
 def generate_llm_reply(state: AgentState, grounded_fact: str) -> str:
-    """Generate a natural Portuguese reply with OpenAI grounded in deterministic facts.
+    """Generate a natural, dynamic reply with OpenAI grounded in deterministic facts.
 
     Falls back to `grounded_fact` when OPENAI_API_KEY is not configured.
     """
@@ -90,19 +91,28 @@ def generate_llm_reply(state: AgentState, grounded_fact: str) -> str:
         return grounded_fact
     client, model = cfg
     customer = state["customer"]
+    lang = state.get("lang", "pt")
+    lang_instruction = (
+        "Respond naturally in English."
+        if lang == "en"
+        else "Responda de forma natural e acolhedora em portugues do Brasil."
+    )
     system_prompt = (
-        "Voce e um assistente de atendimento ao cliente de telecomunicacoes no Brasil, "
-        "empatico, claro e objetivo. Responda em portugues. "
-        f"Cliente: {customer['name']} | Plano atual: {customer['plan']} | Rota: {state.get('intent', 'faq')}. "
-        f"Fato obrigatorio para a resposta: {grounded_fact} "
-        "Regras estritas: nunca invente precos, planos ou ofertas; "
-        "se o perfil nao autorizar ofertas, nao mencione nenhuma promocao; "
-        "mantenha a resposta curta e natural."
+        "You are a warm, proactive, and professional telecom customer support AI agent. "
+        f"{lang_instruction} "
+        f"Customer: {customer['name']} | Current Plan: {customer['plan']} | "
+        f"Invoice: R$ {customer['invoice_total']} | Route: {state.get('intent', 'faq')}. "
+        f"Mandatory grounded fact to include accurately: {grounded_fact} "
+        "Behavior rules: First greet warmly and show genuine care (ask if everything is working well); "
+        "answer the customer's question conversationally using the multi-turn history; "
+        "NEVER invent prices, discounts, or plans outside the grounded fact; "
+        "if marketing opt-in is not authorized or route is support/handoff, NEVER pitch an offer; "
+        "keep the response concise (2-3 sentences)."
     )
     history = state.get("messages") or [{"role": "user", "content": state["message"]}]
     response = client.chat.completions.create(
         model=model,
-        temperature=0.3,
+        temperature=0.4,
         messages=[{"role": "system", "content": system_prompt}, *history],
     )
     content = (response.choices[0].message.content or "").strip()
@@ -118,19 +128,28 @@ def classify(state: AgentState) -> dict:
 
     if matches(("lenta", "lento", "sem internet", "tecnico", "atendente",
                 "cancelar", "cancelamento", "suporte", "conexao", "nao funciona",
-                "falar com humano", "falar com uma pessoa")):
+                "falar com humano", "falar com uma pessoa",
+                "slow", "no internet", "support", "cancel", "cancellation",
+                "human", "agent", "not working", "connection", "outage")):
         intent = "support"
-    elif matches(("fatura", "boleto", "conta", "pagamento", "cobranca")):
+    elif matches(("fatura", "boleto", "conta", "pagamento", "cobranca",
+                  "invoice", "bill", "billing", "payment", "charge")):
         intent = "billing"
     elif matches(("oferta", "ofertas", "desconto", "promocao", "plano novo",
-                  "novo plano", "contratar", "comprar", "vendas")):
+                  "novo plano", "contratar", "comprar", "vendas",
+                  "offer", "offers", "discount", "promotion", "upgrade",
+                  "new plan", "buy", "sales", "upsell")):
         intent = "offer"
     else:
         intent = classify_intent_with_llm(state["message"])
     return {"intent": intent}
 
 def support(state: AgentState) -> dict:
-    fact = f"{state['customer']['name']}, vou encaminhar seu pedido ao atendimento especializado (simulacao)."
+    name = state["customer"]["name"]
+    if state.get("lang") == "en":
+        fact = f"{name}, I'm escalating your request to our specialized human support team right away (simulation)."
+    else:
+        fact = f"{name}, vou encaminhar seu pedido ao atendimento especializado (simulacao)."
     reply = generate_llm_reply(state, fact)
     return {
         "reply": reply,
@@ -140,7 +159,10 @@ def support(state: AgentState) -> dict:
     }
 def billing(state: AgentState) -> dict:
     customer = state["customer"]
-    fact = f"{customer['name']}, sua fatura ficticia e de R$ {customer['invoice_total']}. Nenhuma cobranca real foi consultada."
+    if state.get("lang") == "en":
+        fact = f"{customer['name']}, your current demo invoice is R$ {customer['invoice_total']}. No real billing system was queried."
+    else:
+        fact = f"{customer['name']}, sua fatura ficticia e de R$ {customer['invoice_total']}. Nenhuma cobranca real foi consultada."
     reply = generate_llm_reply(state, fact)
     return {"reply": reply, "messages": [{"role": "assistant", "content": reply}]}
 
@@ -150,6 +172,11 @@ OFFERS = (
     ("internet", "Oferta ficticia: upgrade de internet por R$ 29,90/mes."),
 )
 
+OFFERS_EN = {
+    "streaming": "Demo offer: Streaming bundle for R$ 19.90/month.",
+    "internet": "Demo offer: High-speed internet upgrade for R$ 29.90/month.",
+}
+
 @lru_cache(maxsize=32)
 def cached_offer(interests: tuple[str, ...], catalogue_version: str) -> str:
     """Cache non-personal catalogue content only; change version on updates."""
@@ -158,17 +185,35 @@ def cached_offer(interests: tuple[str, ...], catalogue_version: str) -> str:
             return description
     return "Nao encontrei uma oferta ficticia adequada aos seus interesses."
 
+def get_localized_offer(interests: tuple[str, ...], lang: Literal["pt", "en"] = "pt") -> str:
+    pt_offer = cached_offer(interests, CATALOGUE_VERSION)
+    if lang != "en":
+        return pt_offer
+    for category, en_desc in OFFERS_EN.items():
+        if category in interests:
+            return en_desc
+    return "No matching demo offer was found for your interests."
+
 def offer(state: AgentState) -> dict:
     customer = state["customer"]
+    lang = state.get("lang", "pt")
     if customer.get("marketing_opt_in") is not True:
-        fact = "Seu perfil nao autoriza ofertas. Posso ajudar com seu plano ou atendimento."
+        fact = (
+            "Your profile does not authorize promotional offers (LGPD). I can still help with your plan or support."
+            if lang == "en"
+            else "Seu perfil nao autoriza ofertas. Posso ajudar com seu plano ou atendimento."
+        )
     else:
-        fact = cached_offer(tuple(sorted(customer["interests"])), CATALOGUE_VERSION)
+        fact = get_localized_offer(tuple(sorted(customer["interests"])), lang)
     reply = generate_llm_reply(state, fact)
     return {"reply": reply, "messages": [{"role": "assistant", "content": reply}]}
 
 def faq(state: AgentState) -> dict:
-    fact = f"Oi, {state['customer']['name']}! Seu plano ficticio e {state['customer']['plan']}. Posso ajudar com fatura, ofertas ou atendimento."
+    customer = state["customer"]
+    if state.get("lang") == "en":
+        fact = f"Hi, {customer['name']}! Your current demo plan is {customer['plan']}. Is everything working well, or can I help with your bill, offers, or support?"
+    else:
+        fact = f"Oi, {customer['name']}! Seu plano ficticio e {customer['plan']}. Posso ajudar com fatura, ofertas ou atendimento."
     reply = generate_llm_reply(state, fact)
     return {"reply": reply, "messages": [{"role": "assistant", "content": reply}]}
 
@@ -185,13 +230,19 @@ def build_graph():
 
 graph = build_graph()
 
-def respond(customer: Customer, message: str, thread_id: str | None = None) -> AgentState:
+def respond(
+    customer: Customer,
+    message: str,
+    thread_id: str | None = None,
+    lang: Literal["pt", "en"] = "pt",
+) -> AgentState:
     """Receive an already loaded customer snapshot; the graph never queries SQL."""
     tid = thread_id or str(uuid.uuid4())
     return graph.invoke(
         {
             "customer": customer,
             "message": message,
+            "lang": lang,
             "thread_id": tid,
             "messages": [{"role": "user", "content": message}],
             "handoff": False,

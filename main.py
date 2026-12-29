@@ -5,33 +5,55 @@ import time
 from copy import deepcopy
 from pathlib import Path
 
+from typing import Literal
+
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from graph import CATALOGUE_VERSION, cached_offer, respond
+from graph import CATALOGUE_VERSION, get_localized_offer, respond
 from postgres import DEMO_CUSTOMERS, get_random_customer
 
-app = FastAPI(title="Telecom Agentic Portfolio", version="1.1.0")
+app = FastAPI(title="Telecom Agentic Portfolio", version="1.2.0")
 
 INDEX_HTML_PATH = Path(__file__).resolve().parent / "static" / "index.html"
 
 INTENT_META = {
-    "support": {
-        "label": "Suporte Técnico & Retenção",
-        "department": "Atendimento Especializado (Handoff Humano)",
+    "pt": {
+        "support": {
+            "label": "Suporte Técnico & Retenção",
+            "department": "Atendimento Especializado (Handoff Humano)",
+        },
+        "billing": {
+            "label": "Faturamento & Cobrança",
+            "department": "Financeiro / Faturas",
+        },
+        "offer": {
+            "label": "Vendas & Ofertas",
+            "department": "Comercial / Upsell Personalizado",
+        },
+        "faq": {
+            "label": "FAQ & Informações do Plano",
+            "department": "Autoatendimento / Relacionamento",
+        },
     },
-    "billing": {
-        "label": "Faturamento & Cobrança",
-        "department": "Financeiro / Faturas",
-    },
-    "offer": {
-        "label": "Vendas & Ofertas",
-        "department": "Comercial / Upsell Personalizado",
-    },
-    "faq": {
-        "label": "FAQ & Informações do Plano",
-        "department": "Autoatendimento / Relacionamento",
+    "en": {
+        "support": {
+            "label": "Technical Support & Retention",
+            "department": "Specialized Care (Human Handoff)",
+        },
+        "billing": {
+            "label": "Billing & Invoices",
+            "department": "Finance / Billing",
+        },
+        "offer": {
+            "label": "Sales & Offers",
+            "department": "Commercial / Personalized Upsell",
+        },
+        "faq": {
+            "label": "FAQ & Plan Status",
+            "department": "Self-Service / Customer Care",
+        },
     },
 }
 
@@ -55,6 +77,7 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000, pattern=r"\S")
     customer_id: str | None = None
     thread_id: str | None = None
+    lang: Literal["pt", "en"] = "pt"
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -69,7 +92,8 @@ def health() -> dict:
 
 @app.get("/api/customers")
 def list_customers() -> dict:
-    return {"customers": deepcopy(DEMO_CUSTOMERS)}
+    llm_mode = "openai" if os.environ.get("OPENAI_API_KEY", "").strip() else "deterministic"
+    return {"customers": deepcopy(DEMO_CUSTOMERS), "llm_mode": llm_mode}
 
 
 @app.post("/webhook/demo", response_model=DemoReply)
@@ -95,7 +119,8 @@ def interactive_chat(payload: ChatRequest) -> dict:
     else:
         customer = get_random_customer()
 
-    result = respond(customer, payload.message, thread_id=payload.thread_id)
+    lang = payload.lang
+    result = respond(customer, payload.message, thread_id=payload.thread_id, lang=lang)
     intent = result["intent"]
     handoff = bool(result["handoff"])
 
@@ -103,22 +128,42 @@ def interactive_chat(payload: ChatRequest) -> dict:
         upsell = {
             "eligible": False,
             "reason": "handoff_priority",
-            "title": "Upsell Pausado — Cuidado em Primeiro Lugar",
-            "message": "Como há uma demanda de suporte técnico ou cancelamento, priorizamos o atendimento humano (handoff) sem empurrar ofertas.",
+            "title": (
+                "Upsell Paused — Care Comes First"
+                if lang == "en"
+                else "Upsell Pausado — Cuidado em Primeiro Lugar"
+            ),
+            "message": (
+                "Because there is a technical support or cancellation request, we prioritize human care (handoff) instead of pushing offers."
+                if lang == "en"
+                else "Como há uma demanda de suporte técnico ou cancelamento, priorizamos o atendimento humano (handoff) sem empurrar ofertas."
+            ),
         }
     elif customer.get("marketing_opt_in") is not True:
         upsell = {
             "eligible": False,
             "reason": "lgpd_no_consent",
-            "title": "Upsell Bloqueado — Conformidade LGPD",
-            "message": "Perfil sem consentimento de marketing (marketing_opt_in = false). Catálogo não acessado.",
+            "title": (
+                "Upsell Blocked — LGPD Compliance"
+                if lang == "en"
+                else "Upsell Bloqueado — Conformidade LGPD"
+            ),
+            "message": (
+                "Customer profile has no marketing consent (marketing_opt_in = false). Offer catalogue was not accessed."
+                if lang == "en"
+                else "Perfil sem consentimento de marketing (marketing_opt_in = false). Catálogo não acessado."
+            ),
         }
     else:
-        offer_text = cached_offer(tuple(sorted(customer["interests"])), CATALOGUE_VERSION)
+        offer_text = get_localized_offer(tuple(sorted(customer["interests"])), lang)
         upsell = {
             "eligible": True,
             "reason": "consented_match",
-            "title": "Recomendação de Upsell Personalizada",
+            "title": (
+                "Personalized Upsell Recommendation"
+                if lang == "en"
+                else "Recomendação de Upsell Personalizada"
+            ),
             "message": offer_text,
             "catalogue_version": CATALOGUE_VERSION,
         }
@@ -132,10 +177,11 @@ def interactive_chat(payload: ChatRequest) -> dict:
 
     latency_ms = round((time.perf_counter() - t0) * 1000, 1)
     llm_mode = "openai" if os.environ.get("OPENAI_API_KEY", "").strip() else "deterministic"
-    meta = INTENT_META.get(intent, {"label": intent, "department": intent})
+    meta = INTENT_META[lang].get(intent, {"label": intent, "department": intent})
 
     return {
         "thread_id": result["thread_id"],
+        "lang": lang,
         "customer": customer,
         "intent": intent,
         "intent_label": meta["label"],

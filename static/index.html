@@ -6,23 +6,26 @@
   <title>Telecom AI · Interactive Routing &amp; Workflow Studio</title>
   <style>
     :root {
+      --navy-dark: #091f36;
       --navy: #0b3b66;
-      --navy-deep: #072642;
       --blue: #0070c0;
-      --blue-soft: #eaf4fd;
-      --bg: #f4f7fb;
+      --blue-soft: #e0f0ff;
+      --bg-canvas: #dce4ef;
+      --chat-well: #e9eff7;
       --surface: #ffffff;
-      --border: #dce6f1;
+      --border-strong: #94a3b8;
+      --border-card: #b8c7d9;
+      --border-soft: #cbd5e1;
       --text: #0f172a;
-      --muted: #64748b;
-      --green: #059669;
-      --green-soft: #ecfdf5;
-      --amber: #d97706;
-      --amber-soft: #fffbeb;
-      --red: #dc2626;
-      --red-soft: #fef2f2;
-      --purple: #7c3aed;
-      --purple-soft: #f5f3ff;
+      --muted: #475569;
+      --green: #047857;
+      --green-soft: #d1fae5;
+      --amber: #b45309;
+      --amber-soft: #fef3c7;
+      --red: #b91c1c;
+      --red-soft: #fee2e2;
+      --purple: #6d28d9;
+      --purple-soft: #ede9fe;
     }
 
     * {
@@ -33,18 +36,18 @@
 
     body {
       font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
-      background: var(--bg);
+      background: var(--bg-canvas);
       color: var(--text);
       min-height: 100vh;
       display: flex;
       flex-direction: column;
     }
 
-    /* Top Header */
+    /* Bold Dark-Navy Executive Topbar */
     .topbar {
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      padding: 12px 24px;
+      background: linear-gradient(90deg, var(--navy-dark), var(--navy));
+      border-bottom: 2px solid #1e4d7b;
+      padding: 13px 24px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -52,6 +55,7 @@
       position: sticky;
       top: 0;
       z-index: 20;
+      box-shadow: 0 4px 16px rgba(9, 31, 54, 0.22);
     }
 
     .brand {
@@ -61,34 +65,35 @@
     }
 
     .brand-mark {
-      width: 36px;
-      height: 36px;
+      width: 38px;
+      height: 38px;
       border-radius: 10px;
-      background: linear-gradient(135deg, var(--navy), var(--blue));
-      color: #fff;
+      background: linear-gradient(135deg, #0088e8, #38bdf8);
+      color: #072038;
       display: grid;
       place-items: center;
       font-weight: 800;
       font-size: 16px;
-      box-shadow: 0 4px 12px rgba(11, 59, 102, 0.22);
+      box-shadow: 0 3px 10px rgba(0, 136, 232, 0.35);
     }
 
     .brand-text h1 {
-      font-size: 16px;
+      font-size: 16.5px;
       font-weight: 700;
-      color: var(--navy);
+      color: #ffffff;
       line-height: 1.2;
     }
 
     .brand-text p {
       font-size: 12px;
-      color: var(--muted);
+      color: #cbd5e1;
+      margin-top: 2px;
     }
 
-    .top-badges {
+    .top-right {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
       flex-wrap: wrap;
     }
 
@@ -97,28 +102,59 @@
       font-weight: 600;
       padding: 5px 11px;
       border-radius: 999px;
-      background: var(--blue-soft);
-      color: var(--navy);
-      border: 1px solid #c7e0f6;
+      background: rgba(255, 255, 255, 0.12);
+      color: #f1f5f9;
+      border: 1px solid rgba(255, 255, 255, 0.25);
       display: inline-flex;
       align-items: center;
       gap: 6px;
     }
 
     .pill .dot {
-      width: 7px;
-      height: 7px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
-      background: var(--green);
+      background: #34d399;
+    }
+
+    .pill .dot.warn {
+      background: #fbbf24;
+    }
+
+    /* Language Switcher */
+    .lang-switch {
+      display: inline-flex;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      border-radius: 9px;
+      padding: 2px;
+    }
+
+    .lang-btn {
+      border: none;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .lang-btn.active {
+      background: #ffffff;
+      color: var(--navy-dark);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
     }
 
     /* Two-column Workspace */
     .workspace {
       flex: 1;
-      max-width: 1440px;
+      max-width: 1460px;
       width: 100%;
       margin: 0 auto;
-      padding: 18px 22px 24px;
+      padding: 20px 22px 26px;
       display: grid;
       grid-template-columns: 1.05fr 1fr;
       gap: 20px;
@@ -133,46 +169,46 @@
 
     .panel {
       background: var(--surface);
-      border: 1px solid var(--border);
+      border: 1.8px solid var(--border-strong);
       border-radius: 16px;
-      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+      box-shadow: 0 8px 26px rgba(15, 23, 42, 0.10);
       overflow: hidden;
       display: flex;
       flex-direction: column;
     }
 
     .panel-header {
-      padding: 14px 18px;
-      border-bottom: 1px solid var(--border);
+      padding: 13px 18px;
+      border-bottom: 1.5px solid var(--border-card);
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      background: #fafcff;
+      background: #f1f5f9;
     }
 
     .panel-title {
       font-size: 14px;
       font-weight: 700;
-      color: var(--navy);
+      color: var(--navy-dark);
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 9px;
     }
 
     .step-badge {
       background: var(--navy);
       color: #fff;
-      font-size: 11px;
+      font-size: 11.5px;
       font-weight: 700;
-      padding: 2px 8px;
+      padding: 2px 9px;
       border-radius: 6px;
     }
 
-    /* Left Panel: Customer selector + Chat + Upsell */
+    /* Customer bar */
     .customer-bar {
-      padding: 12px 18px;
-      border-bottom: 1px solid var(--border);
+      padding: 13px 18px;
+      border-bottom: 1.5px solid var(--border-card);
       background: #ffffff;
       display: flex;
       flex-direction: column;
@@ -189,13 +225,13 @@
 
     .customer-tabs {
       display: flex;
-      gap: 6px;
+      gap: 7px;
       flex-wrap: wrap;
     }
 
     .cust-btn {
-      border: 1px solid var(--border);
-      background: #f8fafc;
+      border: 1.5px solid var(--border-strong);
+      background: #f1f5f9;
       color: var(--text);
       padding: 6px 12px;
       border-radius: 8px;
@@ -207,28 +243,30 @@
 
     .cust-btn:hover {
       border-color: var(--blue);
-      color: var(--navy);
+      background: var(--blue-soft);
+      color: var(--navy-dark);
     }
 
     .cust-btn.active {
       background: var(--navy);
       color: #fff;
-      border-color: var(--navy);
+      border-color: var(--navy-dark);
+      box-shadow: 0 2px 6px rgba(11, 59, 102, 0.28);
     }
 
     .reset-btn {
-      border: 1px solid var(--border);
-      background: #fff;
-      color: var(--muted);
-      padding: 5px 10px;
+      border: 1.5px solid var(--border-strong);
+      background: #ffffff;
+      color: var(--navy);
+      padding: 6px 11px;
       border-radius: 8px;
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 700;
       cursor: pointer;
     }
 
     .reset-btn:hover {
-      color: var(--navy);
+      background: #f1f5f9;
       border-color: var(--navy);
     }
 
@@ -240,61 +278,68 @@
     }
 
     .meta-chip {
-      padding: 3px 9px;
-      border-radius: 6px;
-      background: #f1f5f9;
-      color: #334155;
+      padding: 4px 10px;
+      border-radius: 7px;
+      background: #edf2f7;
+      color: #1e293b;
+      border: 1px solid #cbd5e1;
       font-weight: 500;
     }
 
     .meta-chip.opt-yes {
       background: var(--green-soft);
       color: #065f46;
-      border: 1px solid #a7f3d0;
+      border: 1.5px solid #34d399;
+      font-weight: 700;
     }
 
     .meta-chip.opt-no {
       background: var(--red-soft);
       color: #991b1b;
-      border: 1px solid #fecaca;
+      border: 1.5px solid #f87171;
+      font-weight: 700;
     }
 
-    /* Chat messages area */
+    /* Recessed Chat Feed */
     .chat-feed {
-      padding: 16px 18px;
+      padding: 18px;
       min-height: 360px;
-      max-height: 480px;
+      max-height: 470px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 14px;
-      background: #fbfdff;
+      gap: 15px;
+      background: var(--chat-well);
+      box-shadow: inset 0 2px 6px rgba(15, 23, 42, 0.06);
     }
 
     .empty-state {
       margin: auto;
       text-align: center;
-      max-width: 420px;
-      padding: 24px 12px;
+      max-width: 440px;
+      padding: 24px 18px;
+      background: #ffffff;
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 14px;
       color: var(--muted);
     }
 
     .empty-state h3 {
-      color: var(--navy);
+      color: var(--navy-dark);
       font-size: 15px;
       margin-bottom: 6px;
     }
 
     .empty-state p {
       font-size: 12.5px;
-      line-height: 1.5;
+      line-height: 1.55;
     }
 
     .msg-group {
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      animation: fadeUp 0.25s ease;
+      gap: 9px;
+      animation: fadeUp 0.22s ease;
     }
 
     @keyframes fadeUp {
@@ -306,24 +351,26 @@
       align-self: flex-end;
       background: var(--navy);
       color: #fff;
-      padding: 10px 14px;
+      padding: 10px 15px;
       border-radius: 14px 14px 4px 14px;
       max-width: 82%;
       font-size: 13px;
       line-height: 1.45;
+      border: 1px solid var(--navy-dark);
+      box-shadow: 0 3px 10px rgba(11, 59, 102, 0.22);
     }
 
     .agent-card {
       align-self: flex-start;
       background: #ffffff;
-      border: 1px solid var(--border);
+      border: 1.6px solid var(--border-strong);
       border-radius: 4px 14px 14px 14px;
-      padding: 12px 14px;
-      max-width: 92%;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+      padding: 13px 15px;
+      max-width: 94%;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 10px;
     }
 
     .route-header {
@@ -331,54 +378,56 @@
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #e2e8f0;
     }
 
     .route-tag {
       font-size: 11px;
-      font-weight: 700;
-      padding: 3px 9px;
+      font-weight: 800;
+      padding: 3px 10px;
       border-radius: 6px;
       text-transform: uppercase;
-      letter-spacing: 0.3px;
+      letter-spacing: 0.35px;
     }
 
-    .route-support { background: var(--red-soft); color: var(--red); border: 1px solid #fecaca; }
-    .route-billing { background: var(--amber-soft); color: #b45309; border: 1px solid #fde68a; }
-    .route-offer   { background: var(--purple-soft); color: var(--purple); border: 1px solid #ddd6fe; }
-    .route-faq     { background: var(--blue-soft); color: var(--blue); border: 1px solid #bfdbfe; }
+    .route-support { background: var(--red-soft); color: var(--red); border: 1.5px solid #f87171; }
+    .route-billing { background: var(--amber-soft); color: var(--amber); border: 1.5px solid #fbbf24; }
+    .route-offer   { background: var(--purple-soft); color: var(--purple); border: 1.5px solid #a78bfa; }
+    .route-faq     { background: var(--blue-soft); color: var(--blue); border: 1.5px solid #60a5fa; }
 
     .dept-label {
-      font-size: 11.5px;
-      font-weight: 600;
-      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
     }
 
     .agent-reply {
-      font-size: 13px;
-      line-height: 1.5;
+      font-size: 13.2px;
+      line-height: 1.55;
       color: var(--text);
     }
 
     /* Upsell card inside agent response */
     .upsell-box {
       border-radius: 10px;
-      padding: 10px 12px;
-      font-size: 12px;
-      line-height: 1.45;
+      padding: 11px 13px;
+      font-size: 12.2px;
+      line-height: 1.48;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 7px;
     }
 
     .upsell-box.eligible {
-      background: linear-gradient(135deg, #ecfdf5, #f0f9ff);
-      border: 1px solid #a7f3d0;
+      background: linear-gradient(135deg, #ecfdf5, #e0f2fe);
+      border: 1.6px solid #10b981;
     }
 
     .upsell-box.blocked {
-      background: #f8fafc;
-      border: 1px dashed #cbd5e1;
-      color: #475569;
+      background: #f1f5f9;
+      border: 1.5px dashed #64748b;
+      color: #334155;
     }
 
     .upsell-head {
@@ -387,8 +436,8 @@
       justify-content: space-between;
       gap: 8px;
       font-weight: 700;
-      color: var(--navy);
-      font-size: 11.8px;
+      color: var(--navy-dark);
+      font-size: 12px;
     }
 
     .upsell-box.eligible .upsell-head {
@@ -405,35 +454,35 @@
       background: var(--green);
       color: #fff;
       border: none;
-      padding: 5px 12px;
+      padding: 6px 14px;
       border-radius: 7px;
-      font-size: 11.5px;
-      font-weight: 600;
+      font-size: 11.8px;
+      font-weight: 700;
       cursor: pointer;
     }
 
     .btn-decline {
-      background: #fff;
-      color: var(--muted);
-      border: 1px solid var(--border);
-      padding: 5px 10px;
+      background: #ffffff;
+      color: #334155;
+      border: 1.5px solid var(--border-strong);
+      padding: 6px 12px;
       border-radius: 7px;
-      font-size: 11.5px;
+      font-size: 11.8px;
       font-weight: 600;
       cursor: pointer;
     }
 
     .upsell-status {
-      font-size: 11.5px;
-      font-weight: 600;
+      font-size: 11.8px;
+      font-weight: 700;
       color: var(--navy);
     }
 
-    /* Quick prompts & input composer */
+    /* Composer */
     .composer-wrap {
-      padding: 12px 18px 16px;
-      border-top: 1px solid var(--border);
-      background: #ffffff;
+      padding: 13px 18px 16px;
+      border-top: 1.5px solid var(--border-card);
+      background: #f8fafc;
       display: flex;
       flex-direction: column;
       gap: 10px;
@@ -446,11 +495,12 @@
     }
 
     .prompt-chip {
-      border: 1px solid #d2e3f3;
-      background: #f5faff;
-      color: var(--navy);
+      border: 1.3px solid #94a3b8;
+      background: #ffffff;
+      color: var(--navy-dark);
       font-size: 11.5px;
-      padding: 5px 10px;
+      font-weight: 600;
+      padding: 5px 11px;
       border-radius: 999px;
       cursor: pointer;
       transition: all 0.15s ease;
@@ -464,21 +514,24 @@
 
     .input-row {
       display: flex;
-      gap: 8px;
+      gap: 9px;
     }
 
     .input-row input {
       flex: 1;
-      border: 1.5px solid var(--border);
+      border: 1.8px solid var(--border-strong);
+      background: #ffffff;
       border-radius: 10px;
       padding: 10px 14px;
       font-size: 13px;
+      color: var(--text);
       outline: none;
-      transition: border-color 0.15s;
+      transition: border-color 0.15s, box-shadow 0.15s;
     }
 
     .input-row input:focus {
       border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(0, 112, 192, 0.18);
     }
 
     .send-btn {
@@ -486,11 +539,11 @@
       color: #fff;
       border: none;
       border-radius: 10px;
-      padding: 0 20px;
+      padding: 0 22px;
       font-size: 13px;
       font-weight: 700;
       cursor: pointer;
-      transition: opacity 0.15s;
+      box-shadow: 0 3px 10px rgba(11, 59, 102, 0.25);
     }
 
     .send-btn:disabled {
@@ -498,19 +551,22 @@
       cursor: not-allowed;
     }
 
-    /* Right Panel: Live Workflow Schematic */
+    /* Right Panel: Workflow Schematic */
     .graph-body {
-      padding: 14px 16px 16px;
+      padding: 15px 16px 16px;
       display: flex;
       flex-direction: column;
       gap: 14px;
+      background: #f8fafc;
     }
 
     .svg-stage {
-      border: 1px solid var(--border);
+      border: 1.6px solid var(--border-strong);
       border-radius: 12px;
-      background: #fafcff;
-      padding: 10px;
+      background-color: #eef3f9;
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 16px 16px;
+      padding: 12px;
     }
 
     .svg-stage svg {
@@ -519,52 +575,51 @@
       display: block;
     }
 
-    /* SVG node animations */
-    .wf-node rect, .wf-node circle {
-      transition: all 0.3s ease;
+    .wf-node rect {
+      transition: all 0.28s ease;
     }
 
-    .wf-node.active rect, .wf-node.active circle {
+    .wf-node.active rect {
       stroke: #0070c0 !important;
-      stroke-width: 2.8 !important;
-      filter: drop-shadow(0 0 8px rgba(0, 112, 192, 0.45));
+      stroke-width: 3 !important;
+      filter: drop-shadow(0 0 9px rgba(0, 112, 192, 0.55));
     }
 
     .wf-node.done rect {
-      fill: #ecfdf5 !important;
-      stroke: #059669 !important;
-      stroke-width: 2.2 !important;
+      fill: #d1fae5 !important;
+      stroke: #047857 !important;
+      stroke-width: 2.5 !important;
     }
 
     .wf-node.done-warn rect {
-      fill: #fef2f2 !important;
-      stroke: #dc2626 !important;
-      stroke-width: 2.2 !important;
+      fill: #fee2e2 !important;
+      stroke: #b91c1c !important;
+      stroke-width: 2.5 !important;
     }
 
-    .wf-node.done-hub circle {
+    .wf-node.done-hub rect {
       stroke: #34d399 !important;
       stroke-width: 3 !important;
-      filter: drop-shadow(0 0 10px rgba(5, 150, 105, 0.45));
+      filter: drop-shadow(0 0 10px rgba(5, 150, 105, 0.5));
     }
 
     .wf-edge {
-      stroke: #cbd5e1;
-      stroke-width: 1.8;
+      stroke: #64748b;
+      stroke-width: 2;
       fill: none;
       transition: stroke 0.25s ease, stroke-width 0.25s ease;
     }
 
     .wf-edge.active {
       stroke: #0070c0;
-      stroke-width: 2.6;
+      stroke-width: 2.8;
       stroke-dasharray: 6 4;
       animation: dashFlow 0.7s linear infinite;
     }
 
     .wf-edge.done {
-      stroke: #059669;
-      stroke-width: 2.4;
+      stroke: #047857;
+      stroke-width: 2.6;
       stroke-dasharray: none;
     }
 
@@ -572,15 +627,15 @@
       to { stroke-dashoffset: -20; }
     }
 
-    /* Execution Trace Footer */
+    /* Trace panel */
     .trace-card {
-      border: 1px solid var(--border);
+      border: 1.6px solid var(--border-strong);
       border-radius: 10px;
       background: #ffffff;
       padding: 12px 14px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 9px;
     }
 
     .trace-top {
@@ -589,7 +644,7 @@
       align-items: center;
       font-size: 12px;
       font-weight: 700;
-      color: var(--navy);
+      color: var(--navy-dark);
     }
 
     .trace-pills {
@@ -601,25 +656,25 @@
     }
 
     .trace-step {
-      padding: 3px 8px;
+      padding: 3px 9px;
       border-radius: 6px;
       background: var(--green-soft);
       color: #065f46;
-      border: 1px solid #a7f3d0;
-      font-weight: 600;
+      border: 1px solid #34d399;
+      font-weight: 700;
     }
 
     .trace-arrow {
-      color: var(--muted);
-      font-weight: 700;
+      color: #475569;
+      font-weight: 800;
     }
 
     .trace-meta {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
-      padding-top: 6px;
-      border-top: 1px solid #eef2f7;
+      padding-top: 8px;
+      border-top: 1.5px solid #e2e8f0;
       font-size: 11px;
     }
 
@@ -627,6 +682,7 @@
       display: block;
       color: var(--muted);
       font-size: 10.5px;
+      font-weight: 600;
     }
 
     .trace-kv strong {
@@ -641,63 +697,45 @@
     <div class="brand">
       <div class="brand-mark">AI</div>
       <div class="brand-text">
-        <h1>Telecom AI · Customer Support &amp; Upsell Studio</h1>
-        <p>FastAPI · LangGraph · OpenAI LLM · PostgreSQL (Read-Only) · LGPD Guardrails</p>
+        <h1 id="t-title">Telecom AI · Customer Support &amp; Upsell Studio</h1>
+        <p id="t-subtitle">FastAPI · LangGraph · OpenAI LLM · PostgreSQL (Read-Only) · LGPD Guardrails</p>
       </div>
     </div>
-    <div class="top-badges">
-      <span class="pill"><span class="dot"></span><span id="llm-mode-badge">Verificando motor...</span></span>
-      <span class="pill">Memória Multi-turn (UUID)</span>
-      <span class="pill">LGPD Opt-in Ativo</span>
+    <div class="top-right">
+      <span class="pill"><span class="dot" id="llm-dot"></span><span id="llm-mode-badge">...</span></span>
+      <span class="pill" id="t-uuid-pill">Memória Multi-turn (UUID)</span>
+      <div class="lang-switch" role="group" aria-label="Language switcher">
+        <button type="button" class="lang-btn active" id="lang-pt">PT-BR</button>
+        <button type="button" class="lang-btn" id="lang-en">EN</button>
+      </div>
     </div>
   </header>
 
   <main class="workspace">
-    <!-- SECTION 1 (LEFT): Interactive Chat + Department Routing + Upsell -->
+    <!-- SECTION 1 (LEFT): Chat + Department Detection + Upsell -->
     <section class="panel">
       <div class="panel-header">
         <div class="panel-title">
           <span class="step-badge">1</span>
-          Atendimento, Classificação de Setor &amp; Upsell
+          <span id="t-panel1">Atendimento, Classificação de Setor &amp; Upsell</span>
         </div>
-        <span style="font-size: 11.5px; color: var(--muted);" id="thread-display">Sessão: nova</span>
+        <span style="font-size: 11.5px; font-weight: 600; color: var(--muted);" id="thread-display">Sessão: nova</span>
       </div>
 
       <div class="customer-bar">
         <div class="customer-controls">
           <div class="customer-tabs" id="customer-tabs"></div>
-          <button class="reset-btn" id="reset-btn" title="Iniciar nova sessão UUID">Nova Sessão (UUID)</button>
+          <button class="reset-btn" id="reset-btn">Nova Sessão (UUID)</button>
         </div>
         <div class="customer-meta" id="customer-meta"></div>
       </div>
 
-      <div class="chat-feed" id="chat-feed">
-        <div class="empty-state" id="empty-state">
-          <h3>Teste o Agente em Tempo Real</h3>
-          <p>
-            Escolha um perfil acima e digite qualquer pergunta abaixo. O sistema identifica automaticamente o
-            <strong>setor responsável</strong>, responde com contexto e avalia o <strong>upsell personalizado</strong>
-            respeitando a LGPD — enquanto o fluxo acende ao vivo no gráfico à direita.
-          </p>
-        </div>
-      </div>
+      <div class="chat-feed" id="chat-feed"></div>
 
       <div class="composer-wrap">
-        <div class="quick-prompts">
-          <button class="prompt-chip" data-msg="Oi, tudo bem? Qual é o meu plano atual?">FAQ · Meu plano</button>
-          <button class="prompt-chip" data-msg="Quero ver o valor da minha fatura">Faturamento · Fatura</button>
-          <button class="prompt-chip" data-msg="Tem alguma oferta ou upgrade disponível?">Vendas · Oferta</button>
-          <button class="prompt-chip" data-msg="Minha internet está muito lenta, preciso de suporte">Suporte · Internet lenta</button>
-          <button class="prompt-chip" data-msg="Quero cancelar meu plano e falar com humano">Retenção · Cancelar</button>
-        </div>
+        <div class="quick-prompts" id="quick-prompts"></div>
         <form class="input-row" id="chat-form">
-          <input
-            type="text"
-            id="message-input"
-            placeholder="Digite a pergunta do cliente (ex.: fatura, internet lenta, oferta)..."
-            autocomplete="off"
-            required
-          />
+          <input type="text" id="message-input" autocomplete="off" required />
           <button type="submit" class="send-btn" id="send-btn">Enviar</button>
         </form>
       </div>
@@ -708,9 +746,9 @@
       <div class="panel-header">
         <div class="panel-title">
           <span class="step-badge">2</span>
-          Esquemático Ao Vivo dos Nós (LangGraph Workflow)
+          <span id="t-panel2">Esquemático Ao Vivo dos Nós (LangGraph Workflow)</span>
         </div>
-        <span style="font-size: 11.5px; color: var(--muted);" id="graph-status">Aguardando mensagem</span>
+        <span style="font-size: 11.5px; font-weight: 600; color: var(--muted);" id="graph-status">Aguardando mensagem</span>
       </div>
 
       <div class="graph-body">
@@ -718,14 +756,14 @@
           <svg viewBox="0 0 640 500" xmlns="http://www.w3.org/2000/svg">
             <defs>
               <linearGradient id="hubGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#0b3b66" />
+                <stop offset="0%" stop-color="#091f36" />
                 <stop offset="100%" stop-color="#145da0" />
               </linearGradient>
               <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8" />
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
               </marker>
               <marker id="arrDone" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669" />
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#047857" />
               </marker>
             </defs>
 
@@ -733,125 +771,112 @@
             <path id="edge-start-pg" class="wf-edge" d="M 190 42 L 320 42" marker-end="url(#arr)" />
             <path id="edge-pg-classify" class="wf-edge" d="M 435 66 L 435 90 L 320 90 L 320 112" marker-end="url(#arr)" />
 
-            <!-- Classify -> 4 branch nodes -->
             <path id="edge-classify-faq" class="wf-edge" d="M 270 156 L 85 198" marker-end="url(#arr)" />
             <path id="edge-classify-billing" class="wf-edge" d="M 300 162 L 240 198" marker-end="url(#arr)" />
             <path id="edge-classify-offer" class="wf-edge" d="M 340 162 L 400 198" marker-end="url(#arr)" />
             <path id="edge-classify-support" class="wf-edge" d="M 370 156 L 555 198" marker-end="url(#arr)" />
 
-            <!-- Branch nodes -> secondary / LLM -->
             <path id="edge-offer-cache" class="wf-edge" d="M 400 256 L 400 282" marker-end="url(#arr)" />
             <path id="edge-support-handoff" class="wf-edge" d="M 555 256 L 555 282" marker-end="url(#arr)" />
 
-            <!-- Into LLM -->
             <path id="edge-faq-llm" class="wf-edge" d="M 85 256 L 85 352 L 240 352" marker-end="url(#arr)" />
             <path id="edge-billing-llm" class="wf-edge" d="M 240 256 L 240 320" marker-end="url(#arr)" />
             <path id="edge-cache-llm" class="wf-edge" d="M 400 328 L 372 346" marker-end="url(#arr)" />
             <path id="edge-offer-llm" class="wf-edge" d="M 350 256 L 325 320" marker-end="url(#arr)" />
             <path id="edge-handoff-llm" class="wf-edge" d="M 555 328 L 555 352 L 398 352" marker-end="url(#arr)" />
 
-            <!-- LLM -> Upsell & Cooldown -> END -->
             <path id="edge-llm-upsell" class="wf-edge" d="M 320 388 L 320 412" marker-end="url(#arr)" />
             <path id="edge-upsell-end" class="wf-edge" d="M 438 442 L 502 442" marker-end="url(#arr)" />
 
-            <!-- NODE: START / FastAPI -->
+            <!-- NODES -->
             <g id="node-start" class="wf-node">
-              <rect x="24" y="16" width="166" height="50" rx="10" fill="#ffffff" stroke="#0b3b66" stroke-width="1.5" />
-              <text x="107" y="37" text-anchor="middle" fill="#0b3b66" font-size="11.5" font-weight="700">START · FastAPI</text>
-              <text x="107" y="53" text-anchor="middle" fill="#64748b" font-size="9.5">Validação + UUID Sessão</text>
+              <rect x="24" y="16" width="166" height="50" rx="10" fill="#ffffff" stroke="#0b3b66" stroke-width="1.8" />
+              <text x="107" y="37" text-anchor="middle" fill="#091f36" font-size="11.5" font-weight="700">START · FastAPI</text>
+              <text id="svg-start-sub" x="107" y="53" text-anchor="middle" fill="#475569" font-size="9.5">Validação + UUID Sessão</text>
             </g>
 
-            <!-- NODE: PostgreSQL (Read-Only) -->
             <g id="node-postgres" class="wf-node">
-              <rect x="322" y="16" width="226" height="50" rx="10" fill="#ffffff" stroke="#0b3b66" stroke-width="1.5" />
-              <text x="435" y="37" text-anchor="middle" fill="#0b3b66" font-size="11.5" font-weight="700">PostgreSQL / CRM (Read-Only)</text>
-              <text x="435" y="53" text-anchor="middle" fill="#64748b" font-size="9.5">Perfil, plano, fatura &amp; opt-in LGPD</text>
+              <rect x="322" y="16" width="226" height="50" rx="10" fill="#ffffff" stroke="#0b3b66" stroke-width="1.8" />
+              <text x="435" y="37" text-anchor="middle" fill="#091f36" font-size="11.5" font-weight="700">PostgreSQL / CRM (Read-Only)</text>
+              <text id="svg-pg-sub" x="435" y="53" text-anchor="middle" fill="#475569" font-size="9.5">Perfil, plano, fatura &amp; opt-in LGPD</text>
             </g>
 
-            <!-- NODE: Classify Router -->
             <g id="node-classify" class="wf-node">
-              <rect x="195" y="114" width="250" height="48" rx="24" fill="#eaf4fd" stroke="#0070c0" stroke-width="1.8" />
-              <text x="320" y="135" text-anchor="middle" fill="#0b3b66" font-size="12" font-weight="700">Classify · Roteador de Intenção</text>
-              <text x="320" y="150" text-anchor="middle" fill="#0070c0" font-size="9.5">Prioridade: Support → Billing → Offer → FAQ</text>
+              <rect x="195" y="114" width="250" height="48" rx="24" fill="#e0f0ff" stroke="#0070c0" stroke-width="2" />
+              <text id="svg-classify-t" x="320" y="135" text-anchor="middle" fill="#091f36" font-size="12" font-weight="700">Classify · Roteador de Intenção</text>
+              <text id="svg-classify-sub" x="320" y="150" text-anchor="middle" fill="#0070c0" font-size="9.5">Support → Billing → Offer → FAQ</text>
             </g>
 
-            <!-- 4 INTENT NODES -->
             <g id="node-faq" class="wf-node">
-              <rect x="16" y="200" width="138" height="54" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4" />
-              <text x="85" y="222" text-anchor="middle" fill="#0b3b66" font-size="11.5" font-weight="700">FAQ / Plano</text>
-              <text x="85" y="238" text-anchor="middle" fill="#64748b" font-size="9.2">Status do pacote atual</text>
+              <rect x="16" y="200" width="138" height="54" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.7" />
+              <text id="svg-faq-t" x="85" y="222" text-anchor="middle" fill="#091f36" font-size="11.5" font-weight="700">FAQ / Plano</text>
+              <text id="svg-faq-sub" x="85" y="238" text-anchor="middle" fill="#475569" font-size="9.2">Status do pacote atual</text>
             </g>
 
             <g id="node-billing" class="wf-node">
-              <rect x="171" y="200" width="138" height="54" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4" />
-              <text x="240" y="222" text-anchor="middle" fill="#0b3b66" font-size="11.5" font-weight="700">Billing / Fatura</text>
-              <text x="240" y="238" text-anchor="middle" fill="#64748b" font-size="9.2">Consulta valor da fatura</text>
+              <rect x="171" y="200" width="138" height="54" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.7" />
+              <text id="svg-billing-t" x="240" y="222" text-anchor="middle" fill="#091f36" font-size="11.5" font-weight="700">Billing / Fatura</text>
+              <text id="svg-billing-sub" x="240" y="238" text-anchor="middle" fill="#475569" font-size="9.2">Consulta valor da fatura</text>
             </g>
 
             <g id="node-offer" class="wf-node">
-              <rect x="331" y="200" width="138" height="54" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4" />
-              <text x="400" y="222" text-anchor="middle" fill="#0b3b66" font-size="11.5" font-weight="700">Offer · LGPD Check</text>
-              <text x="400" y="238" text-anchor="middle" fill="#64748b" font-size="9.2">Valida marketing_opt_in</text>
+              <rect x="331" y="200" width="138" height="54" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.7" />
+              <text id="svg-offer-t" x="400" y="222" text-anchor="middle" fill="#091f36" font-size="11.5" font-weight="700">Offer · LGPD Check</text>
+              <text id="svg-offer-sub" x="400" y="238" text-anchor="middle" fill="#475569" font-size="9.2">Valida marketing_opt_in</text>
             </g>
 
             <g id="node-support" class="wf-node">
-              <rect x="486" y="200" width="138" height="54" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4" />
-              <text x="555" y="222" text-anchor="middle" fill="#0b3b66" font-size="11.5" font-weight="700">Support / Técnico</text>
-              <text x="555" y="238" text-anchor="middle" fill="#64748b" font-size="9.2">Falha ou cancelamento</text>
+              <rect x="486" y="200" width="138" height="54" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.7" />
+              <text id="svg-support-t" x="555" y="222" text-anchor="middle" fill="#091f36" font-size="11.5" font-weight="700">Support / Técnico</text>
+              <text id="svg-support-sub" x="555" y="238" text-anchor="middle" fill="#475569" font-size="9.2">Falha ou cancelamento</text>
             </g>
 
-            <!-- SECONDARY NODES: Cache & Handoff -->
             <g id="node-cache" class="wf-node">
-              <rect x="331" y="284" width="138" height="42" rx="8" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1.3" />
-              <text x="400" y="302" text-anchor="middle" fill="#5b21b6" font-size="10.5" font-weight="700">Offer Cache</text>
-              <text x="400" y="316" text-anchor="middle" fill="#6d28d9" font-size="8.8">@lru_cache (32 entradas)</text>
+              <rect x="331" y="284" width="138" height="42" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.6" />
+              <text x="400" y="302" text-anchor="middle" fill="#4c1d95" font-size="10.5" font-weight="700">Offer Cache</text>
+              <text id="svg-cache-sub" x="400" y="316" text-anchor="middle" fill="#5b21b6" font-size="8.8">@lru_cache (32 entradas)</text>
             </g>
 
             <g id="node-handoff" class="wf-node">
-              <rect x="486" y="284" width="138" height="42" rx="8" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.3" />
-              <text x="555" y="302" text-anchor="middle" fill="#991b1b" font-size="10.5" font-weight="700">Handoff Humano</text>
-              <text x="555" y="316" text-anchor="middle" fill="#b91c1c" font-size="8.8">Fila: customer_service</text>
+              <rect x="486" y="284" width="138" height="42" rx="8" fill="#fee2e2" stroke="#dc2626" stroke-width="1.6" />
+              <text id="svg-handoff-t" x="555" y="302" text-anchor="middle" fill="#7f1d1d" font-size="10.5" font-weight="700">Handoff Humano</text>
+              <text id="svg-handoff-sub" x="555" y="316" text-anchor="middle" fill="#991b1b" font-size="8.8">Fila: customer_service</text>
             </g>
 
-            <!-- CENTRAL HUB: LLM + Memory -->
             <g id="node-llm" class="wf-node">
-              <rect x="242" y="322" width="156" height="64" rx="14" fill="url(#hubGrad)" stroke="#0b3b66" stroke-width="1.6" />
+              <rect x="242" y="322" width="156" height="64" rx="14" fill="url(#hubGrad)" stroke="#091f36" stroke-width="2" />
               <text x="320" y="348" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="700">LLM + LangGraph</text>
-              <text x="320" y="364" text-anchor="middle" fill="#cfe6fa" font-size="9.2">Resposta Grounded + Memória</text>
+              <text id="svg-llm-sub" x="320" y="364" text-anchor="middle" fill="#cfe6fa" font-size="9.2">Resposta Grounded + Memória</text>
               <text x="320" y="377" text-anchor="middle" fill="#9bc8f0" font-size="8.5">OpenAI / Local (PII Safe)</text>
             </g>
 
-            <!-- UPSELL ENGINE & COOLDOWN DB -->
             <g id="node-upsell" class="wf-node">
-              <rect x="198" y="414" width="238" height="54" rx="10" fill="#ffffff" stroke="#0b3b66" stroke-width="1.5" />
-              <text x="317" y="436" text-anchor="middle" fill="#0b3b66" font-size="11.2" font-weight="700">Motor de Upsell &amp; Cooldown (30d)</text>
-              <text x="317" y="452" text-anchor="middle" fill="#64748b" font-size="9.2">Oferta sob medida + Resumo no Banco da IA</text>
+              <rect x="198" y="414" width="238" height="54" rx="10" fill="#ffffff" stroke="#0b3b66" stroke-width="1.8" />
+              <text id="svg-upsell-t" x="317" y="436" text-anchor="middle" fill="#091f36" font-size="11.2" font-weight="700">Motor de Upsell &amp; Cooldown (30d)</text>
+              <text id="svg-upsell-sub" x="317" y="452" text-anchor="middle" fill="#475569" font-size="9.2">Oferta sob medida + Resumo no Banco da IA</text>
             </g>
 
-            <!-- END -->
             <g id="node-end" class="wf-node">
-              <rect x="504" y="420" width="114" height="42" rx="21" fill="#0b3b66" stroke="#0b3b66" stroke-width="1.5" />
+              <rect x="504" y="420" width="114" height="42" rx="21" fill="#091f36" stroke="#091f36" stroke-width="1.8" />
               <text x="561" y="445" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="700">END · JSON</text>
             </g>
           </svg>
         </div>
 
-        <!-- Execution Trace & Live Telemetry -->
+        <!-- Execution Trace -->
         <div class="trace-card">
           <div class="trace-top">
-            <span>Trilha de Execução (Última Interação)</span>
+            <span id="t-trace-title">Trilha de Execução (Última Interação)</span>
             <span id="latency-label" style="color: var(--blue);">—</span>
           </div>
-          <div class="trace-pills" id="trace-pills">
-            <span style="color: var(--muted);">Envie uma mensagem para visualizar o percurso dos nós em tempo real.</span>
-          </div>
+          <div class="trace-pills" id="trace-pills"></div>
           <div class="trace-meta">
             <div class="trace-kv">
-              <span>Rota / Setor</span>
+              <span id="t-meta-route">Rota / Setor</span>
               <strong id="meta-intent">—</strong>
             </div>
             <div class="trace-kv">
-              <span>Handoff / Fila</span>
+              <span id="t-meta-handoff">Handoff / Fila</span>
               <strong id="meta-handoff">—</strong>
             </div>
             <div class="trace-kv">
@@ -865,6 +890,139 @@
   </main>
 
   <script>
+    const I18N = {
+      pt: {
+        title: "Telecom AI · Estúdio de Atendimento & Upsell",
+        subtitle: "FastAPI · LangGraph · OpenAI LLM · PostgreSQL (Read-Only) · Guardrails LGPD",
+        uuidPill: "Memória Multi-turn (UUID)",
+        panel1: "Atendimento, Classificação de Setor & Upsell",
+        panel2: "Esquemático Ao Vivo dos Nós (LangGraph Workflow)",
+        sessionNew: "Sessão: nova",
+        resetBtn: "Nova Sessão (UUID)",
+        placeholder: "Digite a pergunta do cliente (ex.: fatura, internet lenta, oferta)...",
+        sendBtn: "Enviar",
+        graphIdle: "Aguardando mensagem",
+        graphRunning: "Executando grafo...",
+        graphDone: "Concluído · Rota:",
+        traceTitle: "Trilha de Execução (Última Interação)",
+        traceEmpty: "Envie uma mensagem para visualizar o percurso dos nós em tempo real.",
+        metaRoute: "Rota / Setor",
+        metaHandoff: "Handoff / Fila",
+        handoffYes: "Sim · Fila:",
+        handoffNo: "Não (Autoatendimento)",
+        emptyTitle: "Teste o Agente em Tempo Real",
+        emptyBody: "Escolha um perfil acima e digite qualquer pergunta abaixo. O sistema identifica o <strong>setor responsável</strong>, responde com contexto e avalia o <strong>upsell personalizado</strong> respeitando a LGPD — enquanto o fluxo acende ao vivo à direita.",
+        plan: "Plano",
+        invoice: "Fatura",
+        interests: "Interesses",
+        optYes: "LGPD Opt-in: Autorizado",
+        optNo: "LGPD Opt-in: Bloqueado",
+        tabOptYes: "Opt-in ✓",
+        tabOptNo: "Sem Opt-in ✕",
+        deptPrefix: "Setor:",
+        acceptBtn: "Aceitar Oferta",
+        declineBtn: "Agora não",
+        acceptedMsg: "✓ Upgrade aceito! Resumo salvo no Banco da IA (Cooldown de 30 dias ativado).",
+        declinedMsg: "Registrado no Banco da IA: cliente não será abordado novamente por 30 dias.",
+        cacheBadge: "Cache v1 · Opt-in ✓",
+        guardrailBadge: "Guardrail Ativo",
+        llmOn: "OpenAI LLM Ativo",
+        llmOff: "Modo Demo (Sem OPENAI_API_KEY)",
+        prompts: [
+          { label: "FAQ · Meu plano", msg: "Oi, tudo bem? Qual é o meu plano atual?" },
+          { label: "Faturamento · Fatura", msg: "Quero ver o valor da minha fatura" },
+          { label: "Vendas · Oferta", msg: "Tem alguma oferta ou upgrade disponível?" },
+          { label: "Suporte · Internet lenta", msg: "Minha internet está muito lenta, preciso de suporte" },
+          { label: "Retenção · Cancelar", msg: "Quero cancelar meu plano e falar com humano" },
+        ],
+        svg: {
+          startSub: "Validação + UUID Sessão",
+          pgSub: "Perfil, plano, fatura & opt-in LGPD",
+          classifyT: "Classify · Roteador de Intenção",
+          faqT: "FAQ / Plano",
+          faqSub: "Status do pacote atual",
+          billingT: "Billing / Fatura",
+          billingSub: "Consulta valor da fatura",
+          offerT: "Offer · LGPD Check",
+          offerSub: "Valida marketing_opt_in",
+          supportT: "Support / Técnico",
+          supportSub: "Falha ou cancelamento",
+          cacheSub: "@lru_cache (32 entradas)",
+          handoffT: "Handoff Humano",
+          handoffSub: "Fila: customer_service",
+          llmSub: "Resposta Grounded + Memória",
+          upsellT: "Motor de Upsell & Cooldown (30d)",
+          upsellSub: "Oferta sob medida + Resumo no Banco da IA",
+        },
+      },
+      en: {
+        title: "Telecom AI · Customer Support & Upsell Studio",
+        subtitle: "FastAPI · LangGraph · OpenAI LLM · PostgreSQL (Read-Only) · LGPD Guardrails",
+        uuidPill: "Multi-turn Memory (UUID)",
+        panel1: "Support Chat, Intent Routing & Smart Upsell",
+        panel2: "Live LangGraph Node Workflow Schematic",
+        sessionNew: "Session: new",
+        resetBtn: "New Session (UUID)",
+        placeholder: "Type a customer question (e.g., bill, slow internet, upgrade offer)...",
+        sendBtn: "Send",
+        graphIdle: "Waiting for message",
+        graphRunning: "Running workflow...",
+        graphDone: "Completed · Route:",
+        traceTitle: "Execution Trace (Latest Interaction)",
+        traceEmpty: "Send a message to watch the workflow nodes light up in real time.",
+        metaRoute: "Route / Department",
+        metaHandoff: "Handoff / Queue",
+        handoffYes: "Yes · Queue:",
+        handoffNo: "No (Self-Service)",
+        emptyTitle: "Test the AI Agent Live",
+        emptyBody: "Pick a customer profile above and ask anything below. The system classifies the <strong>department</strong>, replies with full context, and evaluates a personalized <strong>upsell</strong> under LGPD rules — while lighting up the live node graph on the right.",
+        plan: "Plan",
+        invoice: "Invoice",
+        interests: "Interests",
+        optYes: "LGPD Opt-in: Authorized",
+        optNo: "LGPD Opt-in: Blocked",
+        tabOptYes: "Opt-in ✓",
+        tabOptNo: "No Opt-in ✕",
+        deptPrefix: "Department:",
+        acceptBtn: "Accept Offer",
+        declineBtn: "Not now",
+        acceptedMsg: "✓ Upgrade accepted! Summary logged in AI Cooldown DB (30-day window active).",
+        declinedMsg: "Logged in AI Cooldown DB: customer won't be approached again for 30 days.",
+        cacheBadge: "Cache v1 · Opt-in ✓",
+        guardrailBadge: "Guardrail Active",
+        llmOn: "OpenAI LLM Active",
+        llmOff: "Demo Mode (Set OPENAI_API_KEY)",
+        prompts: [
+          { label: "FAQ · My plan", msg: "Hi! How are you? What is my current plan?" },
+          { label: "Billing · Invoice", msg: "What is my current invoice amount?" },
+          { label: "Sales · Upgrade", msg: "Do you have any upgrade offer for me?" },
+          { label: "Support · Slow internet", msg: "My internet is very slow, I need technical support" },
+          { label: "Retention · Cancel", msg: "I want to cancel my plan and speak to a human" },
+        ],
+        svg: {
+          startSub: "Validation + Session UUID",
+          pgSub: "Profile, plan, invoice & LGPD opt-in",
+          classifyT: "Classify · Intent Router",
+          faqT: "FAQ / Plan",
+          faqSub: "Current package status",
+          billingT: "Billing / Invoice",
+          billingSub: "Checks invoice balance",
+          offerT: "Offer · LGPD Check",
+          offerSub: "Verifies marketing_opt_in",
+          supportT: "Support / Tech",
+          supportSub: "Outage or cancellation",
+          cacheSub: "@lru_cache (32 entries)",
+          handoffT: "Human Handoff",
+          handoffSub: "Queue: customer_service",
+          llmSub: "Grounded Reply + Memory",
+          upsellT: "Upsell Engine & Cooldown (30d)",
+          upsellSub: "Tailored offer + AI Summary DB",
+        },
+      },
+    };
+
+    let lang = "pt";
+    let llmMode = "deterministic";
     let customers = [];
     let selectedCustomerId = null;
     let currentThreadId = null;
@@ -872,6 +1030,7 @@
     const tabsEl = document.getElementById("customer-tabs");
     const metaEl = document.getElementById("customer-meta");
     const feedEl = document.getElementById("chat-feed");
+    const promptsEl = document.getElementById("quick-prompts");
     const formEl = document.getElementById("chat-form");
     const inputEl = document.getElementById("message-input");
     const sendBtn = document.getElementById("send-btn");
@@ -879,29 +1038,111 @@
     const graphStatus = document.getElementById("graph-status");
     const tracePills = document.getElementById("trace-pills");
     const llmModeBadge = document.getElementById("llm-mode-badge");
+    const llmDot = document.getElementById("llm-dot");
+
+    function updateLlmBadge() {
+      const t = I18N[lang];
+      if (llmMode === "openai") {
+        llmModeBadge.textContent = t.llmOn;
+        llmDot.classList.remove("warn");
+      } else {
+        llmModeBadge.textContent = t.llmOff;
+        llmDot.classList.add("warn");
+      }
+    }
+
+    function renderEmptyState() {
+      const t = I18N[lang];
+      feedEl.innerHTML = `
+        <div class="empty-state" id="empty-state">
+          <h3>${t.emptyTitle}</h3>
+          <p>${t.emptyBody}</p>
+        </div>
+      `;
+    }
+
+    function applyLanguage(newLang) {
+      lang = newLang;
+      const t = I18N[lang];
+      document.documentElement.lang = lang === "en" ? "en" : "pt-BR";
+      document.getElementById("lang-pt").classList.toggle("active", lang === "pt");
+      document.getElementById("lang-en").classList.toggle("active", lang === "en");
+
+      document.getElementById("t-title").textContent = t.title;
+      document.getElementById("t-subtitle").textContent = t.subtitle;
+      document.getElementById("t-uuid-pill").textContent = t.uuidPill;
+      document.getElementById("t-panel1").textContent = t.panel1;
+      document.getElementById("t-panel2").textContent = t.panel2;
+      document.getElementById("reset-btn").textContent = t.resetBtn;
+      inputEl.placeholder = t.placeholder;
+      sendBtn.textContent = t.sendBtn;
+      document.getElementById("t-trace-title").textContent = t.traceTitle;
+      document.getElementById("t-meta-route").textContent = t.metaRoute;
+      document.getElementById("t-meta-handoff").textContent = t.metaHandoff;
+
+      if (!currentThreadId) {
+        threadDisplay.textContent = t.sessionNew;
+        graphStatus.textContent = t.graphIdle;
+        tracePills.innerHTML = `<span style="color: var(--muted);">${t.traceEmpty}</span>`;
+        if (document.getElementById("empty-state")) renderEmptyState();
+      }
+
+      // Update SVG labels
+      document.getElementById("svg-start-sub").textContent = t.svg.startSub;
+      document.getElementById("svg-pg-sub").textContent = t.svg.pgSub;
+      document.getElementById("svg-classify-t").textContent = t.svg.classifyT;
+      document.getElementById("svg-faq-t").textContent = t.svg.faqT;
+      document.getElementById("svg-faq-sub").textContent = t.svg.faqSub;
+      document.getElementById("svg-billing-t").textContent = t.svg.billingT;
+      document.getElementById("svg-billing-sub").textContent = t.svg.billingSub;
+      document.getElementById("svg-offer-t").textContent = t.svg.offerT;
+      document.getElementById("svg-offer-sub").textContent = t.svg.offerSub;
+      document.getElementById("svg-support-t").textContent = t.svg.supportT;
+      document.getElementById("svg-support-sub").textContent = t.svg.supportSub;
+      document.getElementById("svg-cache-sub").textContent = t.svg.cacheSub;
+      document.getElementById("svg-handoff-t").textContent = t.svg.handoffT;
+      document.getElementById("svg-handoff-sub").textContent = t.svg.handoffSub;
+      document.getElementById("svg-llm-sub").textContent = t.svg.llmSub;
+      document.getElementById("svg-upsell-t").textContent = t.svg.upsellT;
+      document.getElementById("svg-upsell-sub").textContent = t.svg.upsellSub;
+
+      // Render quick prompt chips
+      promptsEl.innerHTML = "";
+      t.prompts.forEach((p) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "prompt-chip";
+        btn.textContent = p.label;
+        btn.onclick = () => sendMessage(p.msg);
+        promptsEl.appendChild(btn);
+      });
+
+      renderCustomerBar();
+      updateLlmBadge();
+    }
 
     async function loadCustomers() {
       const res = await fetch("/api/customers");
       const data = await res.json();
       customers = data.customers || [];
-      if (customers.length) {
-        selectedCustomerId = customers[0].id;
-      }
-      renderCustomerBar();
-      llmModeBadge.textContent = "API Online";
+      llmMode = data.llm_mode || "deterministic";
+      if (customers.length) selectedCustomerId = customers[0].id;
+      renderEmptyState();
+      applyLanguage(lang);
     }
 
     function renderCustomerBar() {
+      const t = I18N[lang];
       tabsEl.innerHTML = "";
       customers.forEach((c) => {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "cust-btn" + (c.id === selectedCustomerId ? " active" : "");
-        btn.textContent = `${c.name} (${c.marketing_opt_in ? "Opt-in ✓" : "Sem Opt-in ✕"})`;
+        btn.textContent = `${c.name} (${c.marketing_opt_in ? t.tabOptYes : t.tabOptNo})`;
         btn.onclick = () => {
           selectedCustomerId = c.id;
           currentThreadId = null;
-          threadDisplay.textContent = "Sessão: nova";
+          threadDisplay.textContent = t.sessionNew;
           renderCustomerBar();
         };
         tabsEl.appendChild(btn);
@@ -910,11 +1151,11 @@
       const active = customers.find((c) => c.id === selectedCustomerId);
       if (!active) return;
       metaEl.innerHTML = `
-        <span class="meta-chip"><strong>Plano:</strong> ${active.plan}</span>
-        <span class="meta-chip"><strong>Fatura:</strong> R$ ${active.invoice_total}</span>
-        <span class="meta-chip"><strong>Interesses:</strong> ${active.interests.join(", ") || "—"}</span>
+        <span class="meta-chip"><strong>${t.plan}:</strong> ${active.plan}</span>
+        <span class="meta-chip"><strong>${t.invoice}:</strong> R$ ${active.invoice_total}</span>
+        <span class="meta-chip"><strong>${t.interests}:</strong> ${active.interests.join(", ") || "—"}</span>
         <span class="meta-chip ${active.marketing_opt_in ? "opt-yes" : "opt-no"}">
-          <strong>LGPD Opt-in:</strong> ${active.marketing_opt_in ? "Autorizado" : "Bloqueado"}
+          ${active.marketing_opt_in ? t.optYes : t.optNo}
         </span>
       `;
     }
@@ -938,6 +1179,7 @@
     }
 
     async function animateGraph(data) {
+      const t = I18N[lang];
       resetGraphHighlights();
       const intent = data.intent;
       const steps = [
@@ -949,7 +1191,7 @@
 
       if (intent === "support") {
         steps[3].edge = "edge-support-handoff";
-        steps.push({ node: "node-handoff", edge: "edge-handoff-llm", label: "Handoff Humano" });
+        steps.push({ node: "node-handoff", edge: "edge-handoff-llm", label: t.svg.handoffT });
       } else if (intent === "offer" && data.upsell.eligible) {
         steps[3].edge = "edge-offer-cache";
         steps.push({ node: "node-cache", edge: "edge-cache-llm", label: "Offer Cache (@lru_cache)" });
@@ -969,11 +1211,11 @@
 
       steps.push(
         { node: "node-llm", edge: "edge-llm-upsell", label: `LLM (${data.llm_mode})` },
-        { node: "node-upsell", edge: "edge-upsell-end", label: data.upsell.eligible ? "Upsell + Cooldown" : "Upsell Bloqueado/Pausado" },
-        { node: "node-end", edge: null, label: "END · Resposta JSON" }
+        { node: "node-upsell", edge: "edge-upsell-end", label: data.upsell.eligible ? "Upsell + Cooldown" : "Guardrail" },
+        { node: "node-end", edge: null, label: "END · JSON" }
       );
 
-      graphStatus.textContent = "Executando grafo...";
+      graphStatus.textContent = t.graphRunning;
       tracePills.innerHTML = "";
 
       for (let i = 0; i < steps.length; i++) {
@@ -982,7 +1224,7 @@
         if (nodeEl) nodeEl.classList.add("active");
         if (s.edge) highlightEdge(s.edge, "active");
 
-        await new Promise((r) => setTimeout(r, 170));
+        await new Promise((r) => setTimeout(r, 155));
 
         if (nodeEl) {
           nodeEl.classList.remove("active");
@@ -1008,14 +1250,15 @@
         tracePills.appendChild(pill);
       }
 
-      graphStatus.textContent = `Concluído · Rota: ${data.intent.toUpperCase()}`;
+      graphStatus.textContent = `${t.graphDone} ${data.intent.toUpperCase()}`;
       document.getElementById("latency-label").textContent = `${data.latency_ms} ms`;
       document.getElementById("meta-intent").textContent = `${data.intent.toUpperCase()} (${data.department})`;
-      document.getElementById("meta-handoff").textContent = data.handoff ? `Sim · Fila: ${data.queue}` : "Não (Autoatendimento)";
+      document.getElementById("meta-handoff").textContent = data.handoff ? `${t.handoffYes} ${data.queue}` : t.handoffNo;
       document.getElementById("meta-thread").textContent = data.thread_id.slice(0, 18) + "…";
     }
 
     function appendMessage(userText, data) {
+      const t = I18N[lang];
       const empty = document.getElementById("empty-state");
       if (empty) empty.remove();
 
@@ -1034,21 +1277,21 @@
       const upsellClass = data.upsell.eligible ? "eligible" : "blocked";
       const upsellButtons = data.upsell.eligible
         ? `<div class="upsell-actions">
-             <button type="button" class="btn-accept">Aceitar Oferta</button>
-             <button type="button" class="btn-decline">Agora não</button>
+             <button type="button" class="btn-accept">${t.acceptBtn}</button>
+             <button type="button" class="btn-decline">${t.declineBtn}</button>
            </div>`
         : "";
 
       card.innerHTML = `
         <div class="route-header">
           <span class="route-tag ${routeClass}">${data.intent}</span>
-          <span class="dept-label">Setor: ${data.department}</span>
+          <span class="dept-label">${t.deptPrefix} ${data.department}</span>
         </div>
         <div class="agent-reply"></div>
         <div class="upsell-box ${upsellClass}">
           <div class="upsell-head">
             <span>${data.upsell.title}</span>
-            <span>${data.upsell.eligible ? "Cache v1 · Opt-in ✓" : "Guardrail Ativo"}</span>
+            <span>${data.upsell.eligible ? t.cacheBadge : t.guardrailBadge}</span>
           </div>
           <div>${data.upsell.message}</div>
           ${upsellButtons}
@@ -1062,11 +1305,11 @@
         const actionsEl = card.querySelector(".upsell-actions");
         card.querySelector(".btn-accept").onclick = () => {
           actionsEl.remove();
-          statusEl.textContent = "✓ Upgrade aceito! Resumo salvo no Banco da IA (Cooldown de 30 dias ativado).";
+          statusEl.textContent = t.acceptedMsg;
         };
         card.querySelector(".btn-decline").onclick = () => {
           actionsEl.remove();
-          statusEl.textContent = "Registrado no Banco da IA: cliente não será abordado novamente por 30 dias.";
+          statusEl.textContent = t.declinedMsg;
         };
       }
 
@@ -1087,17 +1330,19 @@
             message: text,
             customer_id: selectedCustomerId,
             thread_id: currentThreadId,
+            lang,
           }),
         });
         const data = await res.json();
         currentThreadId = data.thread_id;
+        llmMode = data.llm_mode || "deterministic";
+        updateLlmBadge();
         threadDisplay.textContent = `UUID: ${data.thread_id.slice(0, 8)}…`;
-        llmModeBadge.textContent = data.llm_mode === "openai" ? "OpenAI LLM Ativo" : "Modo Demo Determinístico";
         appendMessage(text, data);
         await animateGraph(data);
       } finally {
         sendBtn.disabled = false;
-        sendBtn.textContent = "Enviar";
+        sendBtn.textContent = I18N[lang].sendBtn;
       }
     }
 
@@ -1109,24 +1354,17 @@
       sendMessage(val);
     });
 
-    document.querySelectorAll(".prompt-chip").forEach((chip) => {
-      chip.addEventListener("click", () => {
-        sendMessage(chip.dataset.msg);
-      });
-    });
+    document.getElementById("lang-pt").addEventListener("click", () => applyLanguage("pt"));
+    document.getElementById("lang-en").addEventListener("click", () => applyLanguage("en"));
 
     document.getElementById("reset-btn").addEventListener("click", () => {
       currentThreadId = null;
-      threadDisplay.textContent = "Sessão: nova";
-      feedEl.innerHTML = `
-        <div class="empty-state" id="empty-state">
-          <h3>Nova Sessão Iniciada</h3>
-          <p>Digite uma pergunta ou clique em um atalho abaixo para iniciar um novo fluxo com novo UUID.</p>
-        </div>
-      `;
+      const t = I18N[lang];
+      threadDisplay.textContent = t.sessionNew;
+      renderEmptyState();
       resetGraphHighlights();
-      graphStatus.textContent = "Aguardando mensagem";
-      tracePills.innerHTML = '<span style="color: var(--muted);">Sessão reiniciada.</span>';
+      graphStatus.textContent = t.graphIdle;
+      tracePills.innerHTML = `<span style="color: var(--muted);">${t.traceEmpty}</span>`;
     });
 
     loadCustomers();

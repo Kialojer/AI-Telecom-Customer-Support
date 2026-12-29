@@ -264,6 +264,19 @@ class InteractiveUITests(unittest.TestCase):
         self.assertFalse(lgpd_data['upsell']['eligible'])
         self.assertEqual(lgpd_data['upsell']['reason'], 'lgpd_no_consent')
 
+    def test_chat_endpoint_supports_english_bilingual_mode(self):
+        res = self.client.post('/api/chat', json={
+            'message': 'What is my invoice?',
+            'customer_id': 'demo-ana',
+            'lang': 'en',
+        })
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data['lang'], 'en')
+        self.assertEqual(data['intent'], 'billing')
+        self.assertIn('demo invoice', data['reply'])
+        self.assertIn('Streaming bundle', data['upsell']['message'])
+
 
 if __name__ == '__main__':
     unittest.main()
