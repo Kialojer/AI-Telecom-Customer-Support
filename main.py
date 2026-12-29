@@ -13,6 +13,8 @@ from pydantic import BaseModel, Field
 
 from graph import (
     CATALOGUE_VERSION,
+    DEFAULT_LANGSMITH_PROJECT,
+    _get_secure_tracer,
     get_localized_offer,
     get_usage_note,
     is_resolution_message,
@@ -94,6 +96,35 @@ def serve_ui() -> HTMLResponse:
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok", "mode": "synthetic-demo"}
+
+
+@app.get("/api/observability")
+def observability_status() -> dict:
+    """Safe non-secret diagnostic for OpenAI and LangSmith connectivity."""
+    openai_ok = bool(os.environ.get("OPENAI_API_KEY", "").strip())
+    ls_key_present = bool(os.environ.get("LANGSMITH_API_KEY", "").strip())
+    ls_project = os.environ.get("LANGSMITH_PROJECT", DEFAULT_LANGSMITH_PROJECT).strip() or DEFAULT_LANGSMITH_PROJECT
+    ls_endpoint = os.environ.get("LANGSMITH_ENDPOINT", "https://api.smith.langchain.com").strip()
+    ls_status = "not_configured"
+    ls_projects_found: list[str] = []
+    if ls_key_present:
+        pair = _get_secure_tracer()
+        if pair is not None:
+            _, client = pair
+            try:
+                projects = list(client.list_projects(limit=5))
+                ls_projects_found = [p.name for p in projects]
+                ls_status = "connected"
+            except Exception as exc:
+                ls_status = f"error: {type(exc).__name__}: {str(exc)[:180]}"
+    return {
+        "openai_configured": openai_ok,
+        "langsmith_configured": ls_key_present,
+        "langsmith_project": ls_project,
+        "langsmith_endpoint": ls_endpoint,
+        "langsmith_status": ls_status,
+        "langsmith_projects_sample": ls_projects_found,
+    }
 
 
 @app.get("/api/customers")
