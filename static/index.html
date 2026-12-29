@@ -786,6 +786,7 @@
             <path id="edge-handoff-llm" class="wf-edge" d="M 555 328 L 555 352 L 398 352" marker-end="url(#arr)" />
 
             <path id="edge-llm-upsell" class="wf-edge" d="M 320 388 L 320 412" marker-end="url(#arr)" />
+            <path id="edge-llm-end" class="wf-edge" d="M 398 370 L 561 370 L 561 418" marker-end="url(#arr)" />
             <path id="edge-upsell-end" class="wf-edge" d="M 438 442 L 502 442" marker-end="url(#arr)" />
 
             <!-- NODES -->
@@ -929,11 +930,11 @@
         llmOn: "OpenAI LLM Ativo",
         llmOff: "Modo Demo (Sem OPENAI_API_KEY)",
         prompts: [
-          { label: "FAQ · Meu plano", msg: "Oi, tudo bem? Qual é o meu plano atual?" },
-          { label: "Faturamento · Fatura", msg: "Quero ver o valor da minha fatura" },
-          { label: "Vendas · Oferta", msg: "Tem alguma oferta ou upgrade disponível?" },
+          { label: "1. Olá · Saudação", msg: "Oi, tudo bem?" },
+          { label: "2. Faturamento · Fatura", msg: "Quero ver o valor da minha fatura" },
+          { label: "3. Encerrar · Tudo certo! (Upsell)", msg: "Tudo certo, obrigado! Sem problemas." },
+          { label: "Vendas · Pedir oferta", msg: "Tem alguma oferta ou upgrade disponível?" },
           { label: "Suporte · Internet lenta", msg: "Minha internet está muito lenta, preciso de suporte" },
-          { label: "Retenção · Cancelar", msg: "Quero cancelar meu plano e falar com humano" },
         ],
         svg: {
           startSub: "Validação + UUID Sessão",
@@ -993,11 +994,11 @@
         llmOn: "OpenAI LLM Active",
         llmOff: "Demo Mode (Set OPENAI_API_KEY)",
         prompts: [
-          { label: "FAQ · My plan", msg: "Hi! How are you? What is my current plan?" },
-          { label: "Billing · Invoice", msg: "What is my current invoice amount?" },
-          { label: "Sales · Upgrade", msg: "Do you have any upgrade offer for me?" },
+          { label: "1. Greeting · Hi!", msg: "Hi!" },
+          { label: "2. Billing · Invoice", msg: "What is my current invoice amount?" },
+          { label: "3. Wrap-up · All good! (Upsell)", msg: "All good, thanks! Everything is fine." },
+          { label: "Sales · Ask offer", msg: "Do you have any upgrade offer for me?" },
           { label: "Support · Slow internet", msg: "My internet is very slow, I need technical support" },
-          { label: "Retention · Cancel", msg: "I want to cancel my plan and speak to a human" },
         ],
         svg: {
           startSub: "Validation + Session UUID",
@@ -1209,11 +1210,18 @@
         }
       }
 
-      steps.push(
-        { node: "node-llm", edge: "edge-llm-upsell", label: `LLM (${data.llm_mode})` },
-        { node: "node-upsell", edge: "edge-upsell-end", label: data.upsell.eligible ? "Upsell + Cooldown" : "Guardrail" },
-        { node: "node-end", edge: null, label: "END · JSON" }
-      );
+      if (data.upsell.show) {
+        steps.push(
+          { node: "node-llm", edge: "edge-llm-upsell", label: `LLM (${data.llm_mode})` },
+          { node: "node-upsell", edge: "edge-upsell-end", label: data.upsell.eligible ? "Upsell + Cooldown" : "Guardrail" },
+          { node: "node-end", edge: null, label: "END · JSON" }
+        );
+      } else {
+        steps.push(
+          { node: "node-llm", edge: "edge-llm-end", label: `LLM (${data.llm_mode})` },
+          { node: "node-end", edge: null, label: lang === "en" ? "END (Upsell Held)" : "END (Sem Upsell)" }
+        );
+      }
 
       graphStatus.textContent = t.graphRunning;
       tracePills.innerHTML = "";
@@ -1274,13 +1282,27 @@
       card.className = "agent-card";
 
       const routeClass = `route-${data.intent}`;
-      const upsellClass = data.upsell.eligible ? "eligible" : "blocked";
-      const upsellButtons = data.upsell.eligible
-        ? `<div class="upsell-actions">
-             <button type="button" class="btn-accept">${t.acceptBtn}</button>
-             <button type="button" class="btn-decline">${t.declineBtn}</button>
-           </div>`
-        : "";
+      let upsellHtml = "";
+      if (data.upsell.show) {
+        const upsellClass = data.upsell.eligible ? "eligible" : "blocked";
+        const upsellButtons = data.upsell.eligible
+          ? `<div class="upsell-actions">
+               <button type="button" class="btn-accept">${t.acceptBtn}</button>
+               <button type="button" class="btn-decline">${t.declineBtn}</button>
+             </div>`
+          : "";
+        upsellHtml = `
+          <div class="upsell-box ${upsellClass}">
+            <div class="upsell-head">
+              <span>${data.upsell.title}</span>
+              <span>${data.upsell.eligible ? t.cacheBadge : t.guardrailBadge}</span>
+            </div>
+            <div>${data.upsell.message}</div>
+            ${upsellButtons}
+            <div class="upsell-status"></div>
+          </div>
+        `;
+      }
 
       card.innerHTML = `
         <div class="route-header">
@@ -1288,19 +1310,11 @@
           <span class="dept-label">${t.deptPrefix} ${data.department}</span>
         </div>
         <div class="agent-reply"></div>
-        <div class="upsell-box ${upsellClass}">
-          <div class="upsell-head">
-            <span>${data.upsell.title}</span>
-            <span>${data.upsell.eligible ? t.cacheBadge : t.guardrailBadge}</span>
-          </div>
-          <div>${data.upsell.message}</div>
-          ${upsellButtons}
-          <div class="upsell-status"></div>
-        </div>
+        ${upsellHtml}
       `;
       card.querySelector(".agent-reply").textContent = data.reply;
 
-      if (data.upsell.eligible) {
+      if (data.upsell.show && data.upsell.eligible) {
         const statusEl = card.querySelector(".upsell-status");
         const actionsEl = card.querySelector(".upsell-actions");
         card.querySelector(".btn-accept").onclick = () => {

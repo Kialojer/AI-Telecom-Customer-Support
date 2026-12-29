@@ -11,7 +11,13 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from graph import CATALOGUE_VERSION, get_localized_offer, respond
+from graph import (
+    CATALOGUE_VERSION,
+    get_localized_offer,
+    get_usage_note,
+    is_resolution_message,
+    respond,
+)
 from postgres import DEMO_CUSTOMERS, get_random_customer
 
 app = FastAPI(title="Telecom Agentic Portfolio", version="1.2.0")
@@ -123,9 +129,13 @@ def interactive_chat(payload: ChatRequest) -> dict:
     result = respond(customer, payload.message, thread_id=payload.thread_id, lang=lang)
     intent = result["intent"]
     handoff = bool(result["handoff"])
+    resolved_signal = bool(result.get("resolved_signal")) or is_resolution_message(payload.message)
+    usage_note = result.get("usage_note") or get_usage_note(customer["id"], lang)
+    ready_for_upsell = (intent == "offer") or (resolved_signal and not handoff)
 
     if handoff:
         upsell = {
+            "show": True,
             "eligible": False,
             "reason": "handoff_priority",
             "title": (
@@ -139,8 +149,25 @@ def interactive_chat(payload: ChatRequest) -> dict:
                 else "Como há uma demanda de suporte técnico ou cancelamento, priorizamos o atendimento humano (handoff) sem empurrar ofertas."
             ),
         }
+    elif not ready_for_upsell:
+        upsell = {
+            "show": False,
+            "eligible": False,
+            "reason": "awaiting_resolution",
+            "title": (
+                "Upsell Held — Listening First"
+                if lang == "en"
+                else "Upsell em Espera — Primeiro Resolver"
+            ),
+            "message": (
+                "We don't push offers on every message. Once the customer confirms everything is resolved, we present a usage-based offer."
+                if lang == "en"
+                else "Não empurramos ofertas a cada pergunta. Só após resolver o atendimento e o cliente confirmar que está tudo certo, sugerimos uma oferta baseada no consumo."
+            ),
+        }
     elif customer.get("marketing_opt_in") is not True:
         upsell = {
+            "show": True,
             "eligible": False,
             "reason": "lgpd_no_consent",
             "title": (
@@ -155,16 +182,22 @@ def interactive_chat(payload: ChatRequest) -> dict:
             ),
         }
     else:
-        offer_text = get_localized_offer(tuple(sorted(customer["interests"])), lang)
+        offer_text = result.get("upsell_offer") or get_localized_offer(tuple(sorted(customer["interests"])), lang)
         upsell = {
+            "show": True,
             "eligible": True,
-            "reason": "consented_match",
+            "reason": "post_resolution_usage_match" if resolved_signal else "requested_offer_match",
             "title": (
-                "Personalized Upsell Recommendation"
+                "Usage-Based Upsell Recommendation"
                 if lang == "en"
-                else "Recomendação de Upsell Personalizada"
+                else "Oferta Baseada no Seu Consumo"
             ),
-            "message": offer_text,
+            "usage_note": usage_note,
+            "message": (
+                f"Based on {usage_note}: {offer_text}"
+                if lang == "en"
+                else f"Com base em {usage_note}: {offer_text}"
+            ),
             "catalogue_version": CATALOGUE_VERSION,
         }
 
@@ -173,7 +206,10 @@ def interactive_chat(payload: ChatRequest) -> dict:
         trace_nodes.append("handoff")
     if upsell["eligible"]:
         trace_nodes.append("cache")
-    trace_nodes.extend(["llm", "upsell", "end"])
+    trace_nodes.append("llm")
+    if upsell["show"]:
+        trace_nodes.append("upsell")
+    trace_nodes.append("end")
 
     latency_ms = round((time.perf_counter() - t0) * 1000, 1)
     llm_mode = "openai" if os.environ.get("OPENAI_API_KEY", "").strip() else "deterministic"

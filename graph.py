@@ -32,6 +32,9 @@ class AgentState(TypedDict, total=False):
     thread_id: str
     messages: Annotated[list[dict[str, str]], add]
     intent: Literal["support", "billing", "offer", "faq"]
+    resolved_signal: bool
+    usage_note: str
+    upsell_offer: str | None
     reply: str
     handoff: bool
     queue: str | None
@@ -81,6 +84,56 @@ def classify_intent_with_llm(message: str) -> Literal["support", "billing", "off
     return "faq"
 
 
+USAGE_PROFILES: dict[str, dict[str, str]] = {
+    "demo-ana": {
+        "pt": "alto consumo de streaming em 4K (85% do pacote atual)",
+        "en": "high 4K streaming usage (85% of your current plan)",
+    },
+    "demo-bruno": {
+        "pt": "alto consumo de dados móveis (92% dos 20GB já utilizados)",
+        "en": "high mobile data usage (92% of your 20GB already used)",
+    },
+    "demo-carla": {
+        "pt": "uso moderado da fibra (60% da velocidade contratada)",
+        "en": "moderate fiber usage (60% of your contracted speed)",
+    },
+}
+
+RESOLUTION_PHRASES = (
+    "obrigado", "obrigada", "valeu", "tudo certo", "esta tudo bem", "ta tudo bem",
+    "resolvido", "sem problemas", "sem problema", "nenhum problema", "era so isso",
+    "so isso", "nao preciso de mais nada", "perfeito", "maravilha", "deu certo",
+    "thanks", "thank you", "all good", "everything is fine", "everything is good",
+    "no problem", "no issues", "no issue", "solved", "resolved", "that is all",
+    "thats all", "nothing else", "im good", "works great", "all set",
+)
+
+
+def is_resolution_message(message: str) -> bool:
+    """Detect when the customer confirms no issues or that their need is resolved."""
+    stripped = message.strip()
+    if stripped.endswith("?"):
+        return False
+    text = normalize("NFKD", stripped.casefold())
+    text = "".join(char for char in text if not combining(char))
+    text = text.replace("'", "")
+    return any(
+        re.search(r"\b" + re.escape(phrase).replace(r"\ ", r"\s+") + r"\b", text)
+        for phrase in RESOLUTION_PHRASES
+    )
+
+
+def get_usage_note(customer_id: str, lang: Literal["pt", "en"] = "pt") -> str:
+    profile = USAGE_PROFILES.get(customer_id)
+    if profile:
+        return profile.get(lang, profile["pt"])
+    return (
+        "your recent usage pattern"
+        if lang == "en"
+        else "seu perfil recente de consumo"
+    )
+
+
 def generate_llm_reply(state: AgentState, grounded_fact: str) -> str:
     """Generate a natural, dynamic reply with OpenAI grounded in deterministic facts.
 
@@ -97,16 +150,29 @@ def generate_llm_reply(state: AgentState, grounded_fact: str) -> str:
         if lang == "en"
         else "Responda de forma natural e acolhedora em portugues do Brasil."
     )
+    upsell_offer = state.get("upsell_offer")
+    usage_note = state.get("usage_note") or get_usage_note(customer["id"], lang)
+    if upsell_offer:
+        upsell_rule = (
+            f"The customer's issue is resolved or they asked for offers, and marketing opt-in is authorized. "
+            f"Warmly wrap up and naturally add: 'By the way, based on your usage ({usage_note}), I'd also like to share a tailored offer: {upsell_offer}'."
+            if lang == "en"
+            else f"O cliente confirmou que esta tudo certo ou pediu ofertas, e possui opt-in autorizado. "
+            f"Feche de forma acolhedora e diga naturalmente: 'Aliás, olhando o seu perfil de consumo ({usage_note}), queria te apresentar uma oferta sob medida: {upsell_offer}'."
+        )
+    else:
+        upsell_rule = (
+            "IMPORTANT: Do NOT pitch or mention any upsell, upgrade, or promotional offer right now. "
+            "Focus strictly on welcoming/helping the customer first and ask if everything is working well or if they need anything else."
+        )
     system_prompt = (
-        "You are a warm, proactive, and professional telecom customer support AI agent. "
+        "You are a warm, empathetic, care-first telecom customer support AI agent. "
         f"{lang_instruction} "
         f"Customer: {customer['name']} | Current Plan: {customer['plan']} | "
         f"Invoice: R$ {customer['invoice_total']} | Route: {state.get('intent', 'faq')}. "
         f"Mandatory grounded fact to include accurately: {grounded_fact} "
-        "Behavior rules: First greet warmly and show genuine care (ask if everything is working well); "
-        "answer the customer's question conversationally using the multi-turn history; "
-        "NEVER invent prices, discounts, or plans outside the grounded fact; "
-        "if marketing opt-in is not authorized or route is support/handoff, NEVER pitch an offer; "
+        f"{upsell_rule} "
+        "Strict rules: NEVER invent prices, discounts, or plans outside the grounded fact; "
         "keep the response concise (2-3 sentences)."
     )
     history = state.get("messages") or [{"role": "user", "content": state["message"]}]
@@ -197,25 +263,69 @@ def get_localized_offer(interests: tuple[str, ...], lang: Literal["pt", "en"] = 
 def offer(state: AgentState) -> dict:
     customer = state["customer"]
     lang = state.get("lang", "pt")
+    usage_note = get_usage_note(customer["id"], lang)
     if customer.get("marketing_opt_in") is not True:
         fact = (
             "Your profile does not authorize promotional offers (LGPD). I can still help with your plan or support."
             if lang == "en"
             else "Seu perfil nao autoriza ofertas. Posso ajudar com seu plano ou atendimento."
         )
+        upsell_offer = None
     else:
         fact = get_localized_offer(tuple(sorted(customer["interests"])), lang)
-    reply = generate_llm_reply(state, fact)
-    return {"reply": reply, "messages": [{"role": "assistant", "content": reply}]}
+        upsell_offer = fact
+    enriched_state = {**state, "upsell_offer": upsell_offer, "usage_note": usage_note}
+    reply = generate_llm_reply(enriched_state, fact)
+    return {
+        "reply": reply,
+        "upsell_offer": upsell_offer,
+        "usage_note": usage_note,
+        "messages": [{"role": "assistant", "content": reply}],
+    }
 
 def faq(state: AgentState) -> dict:
     customer = state["customer"]
-    if state.get("lang") == "en":
-        fact = f"Hi, {customer['name']}! Your current demo plan is {customer['plan']}. Is everything working well, or can I help with your bill, offers, or support?"
+    lang = state.get("lang", "pt")
+    resolved = is_resolution_message(state["message"])
+    usage_note = get_usage_note(customer["id"], lang)
+    upsell_offer = None
+
+    if resolved and customer.get("marketing_opt_in") is True:
+        upsell_offer = get_localized_offer(tuple(sorted(customer["interests"])), lang)
+        if lang == "en":
+            fact = (
+                f"Glad everything is working well, {customer['name']}! "
+                f"By the way, based on {usage_note}, I'd also like to share a tailored offer: {upsell_offer}"
+            )
+        else:
+            fact = (
+                f"Que otimo saber que esta tudo certo, {customer['name']}! "
+                f"Alias, vendo {usage_note}, quero te apresentar uma oferta sob medida: {upsell_offer}"
+            )
+    elif resolved:
+        if lang == "en":
+            fact = f"Glad everything is working well, {customer['name']}! Feel free to reach out anytime if you need support with your {customer['plan']} plan."
+        else:
+            fact = f"Que otimo saber que esta tudo certo, {customer['name']}! Qualquer duvida sobre o seu plano {customer['plan']}, estou por aqui."
+    elif lang == "en":
+        fact = f"Hi, {customer['name']}! Your current demo plan is {customer['plan']}. Is everything working well, or can I help with any issue or your bill?"
     else:
         fact = f"Oi, {customer['name']}! Seu plano ficticio e {customer['plan']}. Posso ajudar com fatura, ofertas ou atendimento."
-    reply = generate_llm_reply(state, fact)
-    return {"reply": reply, "messages": [{"role": "assistant", "content": reply}]}
+
+    enriched_state = {
+        **state,
+        "resolved_signal": resolved,
+        "upsell_offer": upsell_offer,
+        "usage_note": usage_note,
+    }
+    reply = generate_llm_reply(enriched_state, fact)
+    return {
+        "reply": reply,
+        "resolved_signal": resolved,
+        "upsell_offer": upsell_offer,
+        "usage_note": usage_note,
+        "messages": [{"role": "assistant", "content": reply}],
+    }
 
 def build_graph():
     builder = StateGraph(AgentState)
@@ -247,6 +357,8 @@ def respond(
             "messages": [{"role": "user", "content": message}],
             "handoff": False,
             "queue": None,
+            "resolved_signal": False,
+            "upsell_offer": None,
         },
         config={"configurable": {"thread_id": tid}},
     )

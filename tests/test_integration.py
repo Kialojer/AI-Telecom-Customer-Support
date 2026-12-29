@@ -232,7 +232,7 @@ class InteractiveUITests(unittest.TestCase):
         self.assertEqual(len(cust.json()['customers']), 3)
 
     def test_chat_endpoint_returns_department_upsell_and_trace(self):
-        # Consented billing query -> eligible upsell
+        # Turn 1: Billing query -> care-first holds upsell until resolution
         res = self.client.post('/api/chat', json={
             'message': 'Quero minha fatura',
             'customer_id': 'demo-ana',
@@ -240,8 +240,23 @@ class InteractiveUITests(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         data = res.json()
         self.assertEqual(data['intent'], 'billing')
-        self.assertTrue(data['upsell']['eligible'])
+        self.assertFalse(data['upsell']['show'])
+        self.assertFalse(data['upsell']['eligible'])
+        self.assertEqual(data['upsell']['reason'], 'awaiting_resolution')
         self.assertIn('classify', data['trace_nodes'])
+        self.assertNotIn('upsell', data['trace_nodes'])
+
+        # Turn 2: Customer confirms all good / resolved -> usage-based upsell triggers!
+        res_done = self.client.post('/api/chat', json={
+            'message': 'Tudo certo, obrigado! Sem problemas.',
+            'customer_id': 'demo-ana',
+            'thread_id': data['thread_id'],
+        })
+        done_data = res_done.json()
+        self.assertTrue(done_data['upsell']['show'])
+        self.assertTrue(done_data['upsell']['eligible'])
+        self.assertEqual(done_data['upsell']['reason'], 'post_resolution_usage_match')
+        self.assertIn('upsell', done_data['trace_nodes'])
 
         # Support query -> upsell paused for human handoff
         res_sup = self.client.post('/api/chat', json={
@@ -252,29 +267,42 @@ class InteractiveUITests(unittest.TestCase):
         sup_data = res_sup.json()
         self.assertEqual(sup_data['intent'], 'support')
         self.assertTrue(sup_data['handoff'])
+        self.assertTrue(sup_data['upsell']['show'])
         self.assertFalse(sup_data['upsell']['eligible'])
         self.assertEqual(sup_data['upsell']['reason'], 'handoff_priority')
 
-        # Non-consented customer (Carla) -> LGPD blocked upsell
+        # Non-consented customer (Carla) after resolution -> LGPD blocked upsell
         res_lgpd = self.client.post('/api/chat', json={
-            'message': 'Ola',
+            'message': 'Tudo certo, obrigado!',
             'customer_id': 'demo-carla',
         })
         lgpd_data = res_lgpd.json()
+        self.assertTrue(lgpd_data['upsell']['show'])
         self.assertFalse(lgpd_data['upsell']['eligible'])
         self.assertEqual(lgpd_data['upsell']['reason'], 'lgpd_no_consent')
 
     def test_chat_endpoint_supports_english_bilingual_mode(self):
-        res = self.client.post('/api/chat', json={
-            'message': 'What is my invoice?',
+        # Greeting holds upsell
+        res_hi = self.client.post('/api/chat', json={
+            'message': 'Hi!',
             'customer_id': 'demo-ana',
+            'lang': 'en',
+        })
+        self.assertEqual(res_hi.status_code, 200)
+        self.assertFalse(res_hi.json()['upsell']['show'])
+
+        # Wrap-up triggers usage-based English upsell
+        res = self.client.post('/api/chat', json={
+            'message': 'All good, thanks! Everything is fine.',
+            'customer_id': 'demo-ana',
+            'thread_id': res_hi.json()['thread_id'],
             'lang': 'en',
         })
         self.assertEqual(res.status_code, 200)
         data = res.json()
         self.assertEqual(data['lang'], 'en')
-        self.assertEqual(data['intent'], 'billing')
-        self.assertIn('demo invoice', data['reply'])
+        self.assertTrue(data['upsell']['show'])
+        self.assertTrue(data['upsell']['eligible'])
         self.assertIn('Streaming bundle', data['upsell']['message'])
 
 
