@@ -177,40 +177,44 @@ class PostgresAdapterTests(unittest.TestCase):
 
 
 class OpenAILLMTests(unittest.TestCase):
-    """Verify OpenAI LLM integration, multi-turn UUID memory, and LGPD consent guardrails."""
+    """Verify ChatOpenAI integration, multi-turn UUID memory, and LGPD consent guardrails."""
 
-    def _mock_client(self, reply_text: str):
-        client = MagicMock()
-        choice = MagicMock()
-        choice.message.content = reply_text
-        client.chat.completions.create.return_value = MagicMock(choices=[choice])
-        return client
+    def _mock_llm(self, reply_text: str):
+        llm = MagicMock()
+        llm.invoke.return_value = MagicMock(content=reply_text)
+        return llm
 
     def test_openai_reply_uses_grounded_context_and_multi_turn_uuid(self):
-        mock_client = self._mock_client("Ola Ana! Sua fatura e de R$ 99,90.")
+        mock_llm = self._mock_llm("Ola Ana! Sua fatura e de R$ 99,90.")
         customer = deepcopy(postgres.DEMO_CUSTOMERS[0])
-        with patch.dict(os.environ, {'OPENAI_API_KEY': 'sk-test-key', 'OPENAI_MODEL': 'gpt-4o-mini'}), \
-                patch.object(graph, 'OpenAI', return_value=mock_client) as openai_cls:
+        with patch.dict(os.environ, {'OPENAI_API_KEY': 'sk-test-key', 'OPENAI_MODEL': 'gpt-4o-mini', 'LANGSMITH_TRACING': 'false'}), \
+                patch.object(graph, 'ChatOpenAI', return_value=mock_llm) as chat_cls:
             r1 = graph.respond(customer, "Quero ver minha fatura")
             r2 = graph.respond(customer, "Obrigado!", thread_id=r1["thread_id"])
         self.assertEqual(r1["intent"], "billing")
         self.assertEqual(r1["reply"], "Ola Ana! Sua fatura e de R$ 99,90.")
         self.assertEqual(r1["thread_id"], r2["thread_id"])
         self.assertGreaterEqual(len(r2["messages"]), 4)
-        openai_cls.assert_called_with(api_key='sk-test-key')
+        chat_cls.assert_called_with(model='gpt-4o-mini', api_key='sk-test-key', temperature=0.4, store=True)
 
     def test_openai_respects_custom_base_url_and_lgpd_consent(self):
-        mock_client = self._mock_client("Sem problemas, Carla! Posso ajudar com seu plano atual.")
+        mock_llm = self._mock_llm("Sem problemas, Carla! Posso ajudar com seu plano atual.")
         customer = deepcopy(postgres.DEMO_CUSTOMERS[2])  # marketing_opt_in=False
         with patch.dict(os.environ, {
             'OPENAI_API_KEY': 'sk-local',
             'OPENAI_BASE_URL': 'http://localhost:11434/v1',
-        }), patch.object(graph, 'OpenAI', return_value=mock_client) as openai_cls, \
+            'LANGSMITH_TRACING': 'false',
+        }), patch.object(graph, 'ChatOpenAI', return_value=mock_llm) as chat_cls, \
                 patch.object(graph, 'cached_offer', side_effect=AssertionError('consent bypass')):
             res = graph.respond(customer, "Tem alguma oferta?")
         self.assertEqual(res["intent"], "offer")
         self.assertEqual(res["reply"], "Sem problemas, Carla! Posso ajudar com seu plano atual.")
-        openai_cls.assert_called_with(api_key='sk-local', base_url='http://localhost:11434/v1')
+        chat_cls.assert_called_with(
+            model='gpt-4o-mini',
+            api_key='sk-local',
+            temperature=0.4,
+            base_url='http://localhost:11434/v1',
+        )
 
 
 class InteractiveUITests(unittest.TestCase):
