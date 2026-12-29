@@ -9,15 +9,48 @@ from operator import add
 from typing import Annotated, Literal, TypedDict
 from unicodedata import combining, normalize
 from dotenv import load_dotenv
+from langchain_core.tracers import LangChainTracer
 from langchain_core.tracers.langchain import wait_for_all_tracers
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
+from langsmith import Client
+from langsmith.anonymizer import create_anonymizer
 
 load_dotenv()
 
+# Security (LGPD): Disable automatic unmasked tracing so ONLY the PII-masked tracer runs.
+os.environ["LANGSMITH_TRACING"] = "false"
+os.environ["LANGCHAIN_TRACING_V2"] = "false"
+
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
+DEFAULT_LANGSMITH_PROJECT = "AI-Telecom-Support"
+PROMPT_VERSION = "v1.1"
 VALID_INTENTS = ("support", "billing", "offer", "faq")
+
+# LGPD PII Masking rules for LangSmith traces (Brazil CPF, Email, Phone)
+pii_anonymizer = create_anonymizer([
+    {"pattern": r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b", "replace": "<CPF>"},
+    {"pattern": r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", "replace": "<EMAIL>"},
+    {"pattern": r"(?:\+55\s?)?(?:\(?\d{2}\)?\s?)?\d{4,5}-?\d{4}\b", "replace": "<PHONE>"},
+])
+
+_LS_CLIENT: Client | None = None
+_LS_API_KEY_CACHED: str | None = None
+
+
+def _get_secure_tracer() -> tuple[LangChainTracer, Client] | None:
+    """Return a PII-masked LangChainTracer + Client when LANGSMITH_API_KEY is configured."""
+    global _LS_CLIENT, _LS_API_KEY_CACHED
+    api_key = os.environ.get("LANGSMITH_API_KEY", "").strip()
+    if not api_key:
+        return None
+    if _LS_CLIENT is None or _LS_API_KEY_CACHED != api_key:
+        _LS_CLIENT = Client(api_key=api_key, anonymizer=pii_anonymizer)
+        _LS_API_KEY_CACHED = api_key
+    project_name = os.environ.get("LANGSMITH_PROJECT", DEFAULT_LANGSMITH_PROJECT).strip() or DEFAULT_LANGSMITH_PROJECT
+    tracer = LangChainTracer(project_name=project_name, client=_LS_CLIENT)
+    return tracer, _LS_CLIENT
 class Customer(TypedDict):
     id: str
     name: str
@@ -338,6 +371,27 @@ def respond(
 ) -> AgentState:
     """Receive an already loaded customer snapshot; the graph never queries SQL."""
     tid = thread_id or str(uuid.uuid4())
+    env_name = "prod" if os.environ.get("VERCEL_ENV") == "production" else (os.environ.get("APP_ENV") or "dev")
+    config: dict = {
+        "configurable": {"thread_id": tid},
+        "tags": [
+            "telecom-support",
+            f"env:{env_name}",
+            f"lang:{lang}",
+            "lgpd:masked",
+        ],
+        "metadata": {
+            "customer_tier": customer["plan"],
+            "opt_in_marketing": customer.get("marketing_opt_in") is True,
+            "prompt_version": PROMPT_VERSION,
+            "router_mode": "hybrid-deterministic",
+        },
+    }
+    tracer_pair = _get_secure_tracer()
+    ls_client = None
+    if tracer_pair is not None:
+        secure_tracer, ls_client = tracer_pair
+        config["callbacks"] = [secure_tracer]
     try:
         return graph.invoke(
             {
@@ -351,7 +405,9 @@ def respond(
                 "resolved_signal": False,
                 "upsell_offer": None,
             },
-            config={"configurable": {"thread_id": tid}},
+            config=config,
         )
     finally:
-        wait_for_all_tracers()
+        if ls_client is not None:
+            wait_for_all_tracers()
+            ls_client.flush()

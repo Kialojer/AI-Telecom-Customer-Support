@@ -310,5 +310,42 @@ class InteractiveUITests(unittest.TestCase):
         self.assertIn('Streaming bundle', data['upsell']['message'])
 
 
+class PIIMaskingAndTracingTests(unittest.TestCase):
+    """Verify LGPD PII anonymizer masks CPF, Email, and Phone and attaches tags/metadata."""
+
+    def test_pii_anonymizer_masks_cpf_email_and_phone(self):
+        payload = {
+            'message': 'Meu CPF e 123.456.789-00, email ana.silva@telecom.com.br e tel +55 (11) 91619-9080'
+        }
+        masked = graph.pii_anonymizer(payload)
+        self.assertNotIn('123.456.789-00', masked['message'])
+        self.assertNotIn('ana.silva@telecom.com.br', masked['message'])
+        self.assertNotIn('91619-9080', masked['message'])
+        self.assertIn('<CPF>', masked['message'])
+        self.assertIn('<EMAIL>', masked['message'])
+        self.assertIn('<PHONE>', masked['message'])
+
+    def test_respond_attaches_tags_metadata_and_masked_callback(self):
+        customer = deepcopy(postgres.DEMO_CUSTOMERS[0])
+        fake_tracer = MagicMock()
+        fake_client = MagicMock()
+        with patch.dict(os.environ, {'OPENAI_API_KEY': '', 'VERCEL_ENV': 'production'}), \
+                patch.object(graph, '_get_secure_tracer', return_value=(fake_tracer, fake_client)), \
+                patch.object(graph.graph, 'invoke', return_value={'intent': 'faq', 'reply': 'ok', 'handoff': False, 'queue': None}) as inv, \
+                patch.object(graph, 'wait_for_all_tracers') as waiter:
+            graph.respond(customer, 'Oi', lang='pt')
+        config = inv.call_args.kwargs['config']
+        self.assertIn('telecom-support', config['tags'])
+        self.assertIn('env:prod', config['tags'])
+        self.assertIn('lang:pt', config['tags'])
+        self.assertIn('lgpd:masked', config['tags'])
+        self.assertEqual(config['metadata']['customer_tier'], 'Fibra 500 Demo')
+        self.assertTrue(config['metadata']['opt_in_marketing'])
+        self.assertEqual(config['metadata']['prompt_version'], 'v1.1')
+        self.assertEqual(config['callbacks'], [fake_tracer])
+        waiter.assert_called_once()
+        fake_client.flush.assert_called_once()
+
+
 if __name__ == '__main__':
     unittest.main()
