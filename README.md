@@ -1,18 +1,26 @@
 # Portfólio de Atendimento com Agentes para Telecomunicações
 
-Projeto independente de portfólio educacional inspirado no atendimento ao cliente
-no setor brasileiro de telecomunicações. Sem vínculo com a Claro ou a Vivo. Todos
-os clientes, planos, preços e valores de faturas são fictícios. O projeto não inclui
-credenciais nem números de telefone pessoais. Foi desenvolvido para apresentação
-no GitHub e no currículo; a implantação não é necessária.
+> **🚀 Live Interactive Demo (UI + Live LangGraph Workflow):**
+> **[https://ai-telecom-customer-support.vercel.app](https://ai-telecom-customer-support.vercel.app)**
+>
+> *Recruiters & Hiring Managers / Recrutadores:* Test the live two-panel studio directly in your browser (supports **PT-BR & EN**):
+> - **Left Panel:** Switch customer profiles (including LGPD `opt-in` vs. blocked), chat with the AI agent, see automatic department classification (`FAQ`, `Billing`, `Offer`, `Support/Handoff`), and watch **care-first, usage-based upsell** trigger only after resolution.
+> - **Right Panel:** Live animated **LangGraph node schematic**, execution trace, latency, and `UUID` multi-turn session tracking (with **LGPD PII-masked LangSmith observability**).
+
+Projeto independente de portfólio inspirado no atendimento ao cliente no setor
+brasileiro de telecomunicações. Sem vínculo com a Claro ou a Vivo. Todos os
+clientes, planos, preços e valores de faturas são fictícios. O projeto não inclui
+credenciais nem números de telefone pessoais.
 
 ## Arquivos
 
 | Arquivo | Finalidade |
 | --- | --- |
-| `graph.py` | Orquestracao com LangGraph, integracao OpenAI LLM, memoria multi-turn (`UUID`) e guardrails LGPD |
-| `postgres.py` | Perfis fictícios aleatórios de clientes, DDL de referência e consulta SQL opcional |
-| `main.py` | Entrada da demonstração com FastAPI e resposta JSON tipada |
+| `static/index.html` | Interface interativa em 2 painéis (Chat + Upsell à esquerda, esquemático ao vivo do LangGraph à direita, PT-BR/EN) |
+| `graph.py` | Orquestração com LangGraph, `ChatOpenAI`, memória multi-turn (`UUID`), guardrails LGPD e tracer LangSmith com PII Masking |
+| `postgres.py` | Perfis fictícios de clientes, DDL de referência e consulta SQL opcional |
+| `main.py` | Entrada FastAPI (`GET /`, `/api/chat`, `/api/customers`, `/api/observability`, `/webhook/demo`, `/health`) |
+| `vercel.json` | Configuração de deploy serverless do FastAPI na Vercel |
 | `requirements.txt` | Faixas de versões das dependências; não é um arquivo de versões fixadas (lockfile) |
 | `VERIFICATION.md` | Versões verificadas em execução, resultados e limitações restantes |
 | `tests/test_integration.py` | Testes de integração da API HTTP com o grafo, consentimento, contrato do adaptador e HLD |
