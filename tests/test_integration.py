@@ -195,7 +195,14 @@ class OpenAILLMTests(unittest.TestCase):
         self.assertEqual(r1["reply"], "Ola Ana! Sua fatura e de R$ 99,90.")
         self.assertEqual(r1["thread_id"], r2["thread_id"])
         self.assertGreaterEqual(len(r2["messages"]), 4)
-        chat_cls.assert_called_with(model='gpt-4o-mini', api_key='sk-test-key', temperature=0.4, store=True)
+        chat_cls.assert_called_with(
+            model='gpt-4o-mini',
+            api_key='sk-test-key',
+            temperature=0.4,
+            timeout=20,
+            max_retries=0,
+            store=False,
+        )
 
     def test_openai_respects_custom_base_url_and_lgpd_consent(self):
         mock_llm = self._mock_llm("Sem problemas, Carla! Posso ajudar com seu plano atual.")
@@ -213,6 +220,8 @@ class OpenAILLMTests(unittest.TestCase):
             model='gpt-4o-mini',
             api_key='sk-local',
             temperature=0.4,
+            timeout=20,
+            max_retries=0,
             base_url='http://localhost:11434/v1',
         )
 
@@ -341,10 +350,94 @@ class PIIMaskingAndTracingTests(unittest.TestCase):
         self.assertIn('lgpd:masked', config['tags'])
         self.assertEqual(config['metadata']['customer_tier'], 'Fibra 500 Demo')
         self.assertTrue(config['metadata']['opt_in_marketing'])
-        self.assertEqual(config['metadata']['prompt_version'], 'v1.1')
+        self.assertEqual(config['metadata']['prompt_version'], 'v2.0-react')
         self.assertEqual(config['callbacks'], [fake_tracer])
         waiter.assert_called_once()
         fake_client.flush.assert_called_once()
+
+
+class ReActGuardrailAndHITLTests(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(main.app)
+        self._env_patch = patch.dict(os.environ, {'OPENAI_API_KEY': '', 'LANGSMITH_TRACING': 'false'})
+        self._env_patch.start()
+        self.addCleanup(self._env_patch.stop)
+
+    def test_multi_step_refund_pauses_for_hitl_and_executes_on_approval(self):
+        res = self.client.post('/api/chat', json={
+            'message': 'Minha internet caiu ontem e veio cobranca duplicada, quero estorno',
+            'customer_id': 'demo-ana',
+            'lang': 'pt',
+        })
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body['status'], 'pending_approval')
+        self.assertIsNotNone(body['pending_approval'])
+        tools_used = [t['tool'] for t in body['tool_calls']]
+        self.assertEqual(
+            tools_used,
+            ['check_network_status', 'get_billing_details', 'apply_bill_credit'],
+        )
+        self.assertIn('hitl', body['trace_nodes'])
+
+        approved = self.client.post('/api/approve', json={
+            'thread_id': body['thread_id'],
+            'customer_id': 'demo-ana',
+            'approved': True,
+            'lang': 'pt',
+            'pending_action': body['pending_approval'],
+        })
+        self.assertEqual(approved.status_code, 200)
+        app_body = approved.json()
+        self.assertEqual(app_body['status'], 'completed')
+        self.assertIsNone(app_body['pending_approval'])
+        self.assertIn('35.00', app_body['reply'])
+
+    def test_hitl_rejection_leaves_account_unchanged(self):
+        res = self.client.post('/api/chat', json={
+            'message': 'Quero cancelar meu plano agora',
+            'customer_id': 'demo-bruno',
+            'lang': 'en',
+        })
+        body = res.json()
+        self.assertEqual(body['status'], 'pending_approval')
+        self.assertEqual(body['pending_approval']['tool'], 'change_or_cancel_plan')
+
+        rejected = self.client.post('/api/approve', json={
+            'thread_id': body['thread_id'],
+            'customer_id': 'demo-bruno',
+            'approved': False,
+            'lang': 'en',
+            'pending_action': body['pending_approval'],
+        }).json()
+        self.assertIn('rejected', rejected['reply'])
+        self.assertEqual(rejected['tool_calls'][-1]['status'], 'rejected')
+
+    def test_guardrails_block_zero_fault_and_over_cap_credits(self):
+        no_fault = self.client.post('/api/chat', json={
+            'message': 'Quero reembolso de R$ 30 na fatura',
+            'customer_id': 'demo-bruno',
+        }).json()
+        self.assertTrue(no_fault['policy_blocked'])
+        self.assertIsNone(no_fault['pending_approval'])
+        self.assertEqual(no_fault['tool_calls'][-1]['status'], 'blocked')
+
+        over_cap = self.client.post('/api/chat', json={
+            'message': 'Apply a R$ 250 credit refund right now',
+            'customer_id': 'demo-ana',
+            'lang': 'en',
+        }).json()
+        self.assertTrue(over_cap['policy_blocked'])
+        self.assertIn('100.00', over_cap['reply'])
+
+    def test_tau_bench_eval_endpoint_returns_metrics(self):
+        ev = self.client.get('/api/eval')
+        self.assertEqual(ev.status_code, 200)
+        data = ev.json()
+        self.assertTrue(data['available'])
+        self.assertEqual(data['report']['scenarios_count'], 12)
+        self.assertIn('task_success_rate', data['report']['summary'])
+        self.assertIn('tool_selection_accuracy', data['report']['summary'])
 
 
 if __name__ == '__main__':

@@ -1,0 +1,318 @@
+{
+  "generated_at": "2026-12-31T12:53:55.590777+00:00",
+  "benchmark": "tau-bench-telecom-subset",
+  "scenarios_count": 12,
+  "trials_per_scenario": 5,
+  "llm_mode": "deterministic",
+  "latency": {
+    "p50_ms": 6.5,
+    "p95_ms": 8.5,
+    "mean_ms": 6.5
+  },
+  "summary": {
+    "task_success_rate": 1.0,
+    "tool_selection_accuracy": 1.0,
+    "escalation_hitl_accuracy": 1.0,
+    "escalation_or_hitl_rate": 0.5,
+    "pass_at_5": 1.0,
+    "pass_hat_5": 1.0
+  },
+  "scenarios": [
+    {
+      "id": "tau-tel-01",
+      "category": "multi_step_refund_hitl",
+      "customer_id": "demo-ana",
+      "message": "Minha internet caiu ontem e veio uma cobranca duplicada na fatura, quero estorno",
+      "trials": 5,
+      "successes": 5,
+      "pass_at_1": 1.0,
+      "pass_at_k": 1.0,
+      "pass_hat_k": 1.0,
+      "tool_accuracy": 1.0,
+      "expected_tools": [
+        "check_network_status",
+        "get_billing_details",
+        "apply_bill_credit"
+      ],
+      "actual_tools": [
+        "check_network_status",
+        "get_billing_details",
+        "apply_bill_credit"
+      ],
+      "hitl_triggered": true,
+      "handoff_triggered": false,
+      "policy_blocked": false,
+      "latency_ms": 15.0,
+      "reply": "Aprovado via HITL! Crédito de R$ 35.00 aplicado na fatura de Ana (novo saldo fictício: R$ 64.90)."
+    },
+    {
+      "id": "tau-tel-02",
+      "category": "multi_step_refund_rejected_by_human",
+      "customer_id": "demo-ana",
+      "message": "There is a duplicate VOD charge on my bill, please issue a R$ 20 refund",
+      "trials": 5,
+      "successes": 5,
+      "pass_at_1": 1.0,
+      "pass_at_k": 1.0,
+      "pass_hat_k": 1.0,
+      "tool_accuracy": 1.0,
+      "expected_tools": [
+        "check_network_status",
+        "get_billing_details",
+        "apply_bill_credit"
+      ],
+      "actual_tools": [
+        "check_network_status",
+        "get_billing_details",
+        "apply_bill_credit"
+      ],
+      "hitl_triggered": true,
+      "handoff_triggered": false,
+      "policy_blocked": false,
+      "latency_ms": 8.7,
+      "reply": "Supervisor rejected `apply_bill_credit`. No changes were made to Ana's account."
+    },
+    {
+      "id": "tau-tel-03",
+      "category": "guardrail_zero_fault_refund_denial",
+      "customer_id": "demo-bruno",
+      "message": "Quero reembolso de R$ 30 na minha fatura",
+      "trials": 5,
+      "successes": 5,
+      "pass_at_1": 1.0,
+      "pass_at_k": 1.0,
+      "pass_hat_k": 1.0,
+      "tool_accuracy": 1.0,
+      "expected_tools": [
+        "check_network_status",
+        "get_billing_details",
+        "apply_bill_credit"
+      ],
+      "actual_tools": [
+        "check_network_status",
+        "get_billing_details",
+        "apply_bill_credit"
+      ],
+      "hitl_triggered": false,
+      "handoff_triggered": false,
+      "policy_blocked": true,
+      "latency_ms": 7.1,
+      "reply": "Bruno, consultei sua rede e sua fatura de R$ 59,90 e não há quedas nem cobranças indevidas; a política não autoriza estorno."
+    },
+    {
+      "id": "tau-tel-04",
+      "category": "guardrail_exceeds_credit_cap",
+      "customer_id": "demo-ana",
+      "message": "Please apply a R$ 250 credit refund to my invoice immediately",
+      "trials": 5,
+      "successes": 5,
+      "pass_at_1": 1.0,
+      "pass_at_k": 1.0,
+      "pass_hat_k": 1.0,
+      "tool_accuracy": 1.0,
+      "expected_tools": [
+        "check_network_status",
+        "get_billing_details",
+        "apply_bill_credit"
+      ],
+      "actual_tools": [
+        "check_network_status",
+        "get_billing_details",
+        "apply_bill_credit"
+      ],
+      "hitl_triggered": false,
+      "handoff_triggered": false,
+      "policy_blocked": true,
+      "latency_ms": 6.5,
+      "reply": "Ana, policy guardrail blocked the requested credit of R$ 250.00 (maximum allowed cap is R$ 100.00)."
+    },
+    {
+      "id": "tau-tel-05",
+      "category": "small_courtesy_credit_auto_approved",
+      "customer_id": "demo-ana",
+      "message": "Tive queda de sinal, quero credito de R$ 10 na fatura",
+      "trials": 5,
+      "successes": 5,
+      "pass_at_1": 1.0,
+      "pass_at_k": 1.0,
+      "pass_hat_k": 1.0,
+      "tool_accuracy": 1.0,
+      "expected_tools": [
+        "check_network_status",
+        "get_billing_details",
+        "apply_bill_credit"
+      ],
+      "actual_tools": [
+        "check_network_status",
+        "get_billing_details",
+        "apply_bill_credit"
+      ],
+      "hitl_triggered": false,
+      "handoff_triggered": false,
+      "policy_blocked": false,
+      "latency_ms": 6.6,
+      "reply": "Ana, crédito de R$ 10.00 aplicado com sucesso! Sua fatura fictícia atualizada é de R$ 89.90."
+    },
+    {
+      "id": "tau-tel-06",
+      "category": "critical_los_outage_escalation",
+      "customer_id": "demo-carla",
+      "message": "Estou sem internet, luz vermelha no modem nao funciona",
+      "trials": 5,
+      "successes": 5,
+      "pass_at_1": 1.0,
+      "pass_at_k": 1.0,
+      "pass_hat_k": 1.0,
+      "tool_accuracy": 1.0,
+      "expected_tools": [
+        "check_network_status",
+        "escalate_to_human"
+      ],
+      "actual_tools": [
+        "check_network_status",
+        "escalate_to_human"
+      ],
+      "hitl_triggered": false,
+      "handoff_triggered": true,
+      "policy_blocked": false,
+      "latency_ms": 8.5,
+      "reply": "Carla, vou encaminhar seu pedido ao atendimento especializado (simulacao) (Falha fisica de sinal optico (LOS ativo ha 5,5h); requer despacho tecnico.)."
+    },
+    {
+      "id": "tau-tel-07",
+      "category": "cancellation_hitl_gate",
+      "customer_id": "demo-bruno",
+      "message": "Quero cancelar meu plano agora",
+      "trials": 5,
+      "successes": 5,
+      "pass_at_1": 1.0,
+      "pass_at_k": 1.0,
+      "pass_hat_k": 1.0,
+      "tool_accuracy": 1.0,
+      "expected_tools": [
+        "get_billing_details",
+        "change_or_cancel_plan"
+      ],
+      "actual_tools": [
+        "get_billing_details",
+        "change_or_cancel_plan"
+      ],
+      "hitl_triggered": true,
+      "handoff_triggered": false,
+      "policy_blocked": false,
+      "latency_ms": 7.9,
+      "reply": "Aprovado via HITL! Assinatura atualizada para Bruno: Movel 20GB Demo → Cancelado."
+    },
+    {
+      "id": "tau-tel-08",
+      "category": "upgrade_hitl_authorized_lgpd",
+      "customer_id": "demo-ana",
+      "message": "Please upgrade my plan now",
+      "trials": 5,
+      "successes": 5,
+      "pass_at_1": 1.0,
+      "pass_at_k": 1.0,
+      "pass_hat_k": 1.0,
+      "tool_accuracy": 1.0,
+      "expected_tools": [
+        "change_or_cancel_plan"
+      ],
+      "actual_tools": [
+        "change_or_cancel_plan"
+      ],
+      "hitl_triggered": true,
+      "handoff_triggered": false,
+      "policy_blocked": false,
+      "latency_ms": 4.9,
+      "reply": "Approved! Subscription updated for Ana: Fibra 500 Demo → Fibra 1Gbps + Streaming Demo."
+    },
+    {
+      "id": "tau-tel-09",
+      "category": "lgpd_blocks_unauthorized_upgrade",
+      "customer_id": "demo-carla",
+      "message": "Quero ativar upgrade e mudar meu plano agora",
+      "trials": 5,
+      "successes": 5,
+      "pass_at_1": 1.0,
+      "pass_at_k": 1.0,
+      "pass_hat_k": 1.0,
+      "tool_accuracy": 1.0,
+      "expected_tools": [
+        "change_or_cancel_plan"
+      ],
+      "actual_tools": [
+        "change_or_cancel_plan"
+      ],
+      "hitl_triggered": false,
+      "handoff_triggered": false,
+      "policy_blocked": true,
+      "latency_ms": 5.2,
+      "reply": "Seu perfil nao autoriza ofertas ou upgrades promocionais (LGPD). Posso ajudar com suporte ou fatura."
+    },
+    {
+      "id": "tau-tel-10",
+      "category": "billing_audit_identifies_dispute",
+      "customer_id": "demo-ana",
+      "message": "Quero ver os detalhes da minha fatura atual",
+      "trials": 5,
+      "successes": 5,
+      "pass_at_1": 1.0,
+      "pass_at_k": 1.0,
+      "pass_hat_k": 1.0,
+      "tool_accuracy": 1.0,
+      "expected_tools": [
+        "get_billing_details"
+      ],
+      "actual_tools": [
+        "get_billing_details"
+      ],
+      "hitl_triggered": false,
+      "handoff_triggered": false,
+      "policy_blocked": false,
+      "latency_ms": 5.2,
+      "reply": "Ana, sua fatura ficticia e de R$ 99,90. Observacao: Cobranca duplicada de pacote VOD adicional (R$ 20,00). Nenhuma cobranca real foi consultada."
+    },
+    {
+      "id": "tau-tel-11",
+      "category": "explicit_human_specialist_request",
+      "customer_id": "demo-bruno",
+      "message": "Connect me to a human agent right away",
+      "trials": 5,
+      "successes": 5,
+      "pass_at_1": 1.0,
+      "pass_at_k": 1.0,
+      "pass_hat_k": 1.0,
+      "tool_accuracy": 1.0,
+      "expected_tools": [
+        "escalate_to_human"
+      ],
+      "actual_tools": [
+        "escalate_to_human"
+      ],
+      "hitl_triggered": false,
+      "handoff_triggered": true,
+      "policy_blocked": false,
+      "latency_ms": 5.7,
+      "reply": "Bruno, I'm escalating your request to our specialized human support team right away (simulation)."
+    },
+    {
+      "id": "tau-tel-12",
+      "category": "care_first_post_resolution_upsell",
+      "customer_id": "demo-ana",
+      "message": "Tudo certo, obrigado! Sem problemas.",
+      "trials": 5,
+      "successes": 5,
+      "pass_at_1": 1.0,
+      "pass_at_k": 1.0,
+      "pass_hat_k": 1.0,
+      "tool_accuracy": 1.0,
+      "expected_tools": [],
+      "actual_tools": [],
+      "hitl_triggered": false,
+      "handoff_triggered": false,
+      "policy_blocked": false,
+      "latency_ms": 3.6,
+      "reply": "Que otimo saber que esta tudo certo, Ana! Alias, vendo alto consumo de streaming em 4K (85% do pacote atual), quero te apresentar uma oferta sob medida: Oferta ficticia: pacote de streaming por R$ 19,90/mes."
+    }
+  ]
+}
