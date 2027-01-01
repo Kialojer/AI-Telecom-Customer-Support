@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal, TypedDict
 from unicodedata import combining, normalize
 
 from dotenv import load_dotenv
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.tracers import LangChainTracer
 from langchain_core.tracers.langchain import wait_for_all_tracers
 from langchain_openai import ChatOpenAI
@@ -35,8 +35,7 @@ os.environ["LANGCHAIN_TRACING_V2"] = "false"
 
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 DEFAULT_LANGSMITH_PROJECT = "AI-Telecom-Support"
-PROMPT_VERSION = "v2.0-react"
-VALID_INTENTS = ("support", "billing", "offer", "faq")
+PROMPT_VERSION = "v2.1-react-fast"
 MAX_REACT_STEPS = 4
 
 pii_anonymizer = create_anonymizer(
@@ -84,7 +83,9 @@ class AgentState(TypedDict, total=False):
     enable_hitl: bool
     messages: Annotated[list[dict[str, str]], add]
     intent: Literal["support", "billing", "offer", "faq"]
+    fast_path: bool
     step_count: int
+    llm_calls: int
     planned_calls: list[dict[str, Any]]
     tool_calls: list[ToolCallRecord]
     pending_approval: PendingAction | None
@@ -93,6 +94,7 @@ class AgentState(TypedDict, total=False):
     resolved_signal: bool
     usage_note: str
     upsell_offer: str | None
+    agent_reply: str | None
     reply: str
     handoff: bool
     queue: str | None
@@ -112,6 +114,27 @@ USAGE_PROFILES: dict[str, dict[str, str]] = {
         "en": "moderate fiber usage (60% of your contracted speed)",
     },
 }
+
+GREETING_PHRASES = frozenset(
+    {
+        "oi",
+        "ola",
+        "bom dia",
+        "boa tarde",
+        "boa noite",
+        "tudo bem",
+        "oi tudo bem",
+        "ola tudo bem",
+        "hi",
+        "hello",
+        "hey",
+        "good morning",
+        "good afternoon",
+        "good evening",
+        "hi there",
+        "hello there",
+    }
+)
 
 RESOLUTION_PHRASES = (
     "obrigado",
@@ -171,6 +194,12 @@ def _matches(text: str, phrases: tuple[str, ...]) -> bool:
     )
 
 
+def is_pure_greeting(message: str) -> bool:
+    cleaned = re.sub(r"[^\w\s]", "", _norm(message)).strip()
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    return cleaned in GREETING_PHRASES
+
+
 def is_resolution_message(message: str) -> bool:
     stripped = message.strip()
     if stripped.endswith("?"):
@@ -222,31 +251,6 @@ def _get_llm(temperature: float = 0.2) -> ChatOpenAI | None:
     else:
         kwargs["store"] = False
     return ChatOpenAI(**kwargs)
-
-
-def classify_intent_with_llm(message: str) -> Literal["support", "billing", "offer", "faq"]:
-    llm = _get_llm(temperature=0)
-    if llm is None:
-        return "faq"
-    try:
-        response = llm.invoke(
-            [
-                {
-                    "role": "system",
-                    "content": (
-                        "Classifique a mensagem de telecom em exatamente uma palavra: "
-                        "support, billing, offer ou faq."
-                    ),
-                },
-                {"role": "user", "content": message},
-            ]
-        )
-        raw = str(response.content or "").strip().casefold()
-        if raw in VALID_INTENTS:
-            return raw  # type: ignore[return-value]
-    except Exception:
-        pass
-    return "faq"
 
 
 def _extract_requested_amount(text: str) -> float | None:
@@ -366,25 +370,34 @@ def _detect_signals(text: str) -> dict[str, bool]:
     }
 
 
-def classify(state: AgentState) -> dict[str, Any]:
-    text = _norm(state["message"])
-    sig = _detect_signals(text)
-    if sig["human"] or (sig["cancel"] and not state.get("enable_hitl")) or (
-        sig["tech"] and not sig["refund"]
-    ):
-        intent: Literal["support", "billing", "offer", "faq"] = "support"
-    elif sig["cancel"] and state.get("enable_hitl"):
-        intent = "support"
-    elif sig["refund"] or sig["billing"]:
-        intent = "billing"
-    elif sig["upgrade_exec"] or sig["offer"]:
-        intent = "offer"
-    else:
-        intent = classify_intent_with_llm(state["message"])
-    return {"intent": intent}
+def _infer_intent(
+    message: str, tool_calls: list[ToolCallRecord], handoff: bool, enable_hitl: bool
+) -> Literal["support", "billing", "offer", "faq"]:
+    tools = {rec["tool"] for rec in tool_calls}
+    if handoff or "escalate_to_human" in tools:
+        return "support"
+    if "apply_bill_credit" in tools or "get_billing_details" in tools:
+        if _detect_signals(_norm(message))["cancel"] and enable_hitl:
+            return "support"
+        return "billing"
+    if "change_or_cancel_plan" in tools:
+        if _detect_signals(_norm(message))["cancel"]:
+            return "support"
+        return "offer"
+    if "check_network_status" in tools:
+        return "support"
+
+    sig = _detect_signals(_norm(message))
+    if sig["human"] or sig["cancel"] or (sig["tech"] and not sig["refund"]):
+        return "support"
+    if sig["refund"] or sig["billing"]:
+        return "billing"
+    if sig["upgrade_exec"] or sig["offer"]:
+        return "offer"
+    return "faq"
 
 
-def _plan_next_tools(state: AgentState) -> list[dict[str, Any]]:
+def _plan_deterministic_tools(state: AgentState) -> list[dict[str, Any]]:
     text = _norm(state["message"])
     sig = _detect_signals(text)
     done_tools = {rec["tool"] for rec in state.get("tool_calls", [])}
@@ -480,45 +493,234 @@ def _plan_next_tools(state: AgentState) -> list[dict[str, Any]]:
     return []
 
 
-def _plan_with_llm_if_ambiguous(state: AgentState) -> list[dict[str, Any]]:
-    deterministic = _plan_next_tools(state)
-    if deterministic or state.get("step_count", 0) > 0:
-        return deterministic
-    if state.get("intent") in ("offer", "faq"):
-        return []
-    llm = _get_llm(temperature=0)
-    if llm is None or not hasattr(llm, "bind_tools"):
-        return []
-    try:
-        bound = llm.bind_tools(TELECOM_TOOLS)
-        msg = bound.invoke(
-            [
-                SystemMessage(
-                    content=(
-                        "You are a telecom ReAct planner. Before issuing any bill credit, "
-                        "always call check_network_status and get_billing_details first. "
-                        "Never invent credits or bypass LGPD opt-in."
-                    )
-                ),
-                HumanMessage(content=state["message"]),
-            ]
+def _build_react_system_prompt(state: AgentState, grounded_fact: str) -> str:
+    customer = state["customer"]
+    lang = state.get("lang", "pt")
+    tool_summary = json.dumps(state.get("tool_calls", []), ensure_ascii=False)
+    upsell_offer = state.get("upsell_offer")
+    usage_note = state.get("usage_note") or get_usage_note(customer["id"], lang)
+
+    if lang == "en":
+        upsell_rule = (
+            f"Customer authorized marketing offers. Naturally include this tailored offer based on {usage_note}: {upsell_offer}"
+            if upsell_offer
+            else "Do NOT pitch or mention any upsell, upgrade, or promotional offer."
         )
-        raw_calls = getattr(msg, "tool_calls", None) or []
-        return [
-            {"name": c["name"], "args": dict(c.get("args") or {})}
-            for c in raw_calls
-            if isinstance(c, dict) and c.get("name")
-        ]
-    except Exception:
-        return []
+        return (
+            "You are a warm, care-first telecom ReAct customer support agent. Respond strictly in English. "
+            f"Customer: {customer['name']} | Plan: {customer['plan']} | Invoice: R$ {customer['invoice_total']} | "
+            f"Marketing Opt-in (LGPD): {customer.get('marketing_opt_in') is True}. "
+            f"Tool results so far: {tool_summary}. "
+            f"Verified grounded fact: {grounded_fact} "
+            f"{upsell_rule} "
+            "Rules: If the user reports a technical issue, outage, billing dispute, refund, or plan change and the needed tool has not run yet, call the appropriate tool. "
+            "Otherwise, write the final concise reply (2-3 sentences) grounded strictly in the verified facts. Never invent prices, credits, or plans."
+        )
+
+    upsell_rule = (
+        f"O cliente autorizou ofertas (LGPD). Inclua naturalmente esta oferta baseada em {usage_note}: {upsell_offer}"
+        if upsell_offer
+        else "NAO ofereca nem mencione upsell, upgrade ou promocoes agora."
+    )
+    return (
+        "Voce e um agente ReAct acolhedor de atendimento de telecomunicacoes. Responda apenas em portugues do Brasil. "
+        f"Cliente: {customer['name']} | Plano: {customer['plan']} | Fatura: R$ {customer['invoice_total']} | "
+        f"Opt-in LGPD: {customer.get('marketing_opt_in') is True}. "
+        f"Resultados de ferramentas ate agora: {tool_summary}. "
+        f"Fato verificado obrigatorio: {grounded_fact} "
+        f"{upsell_rule} "
+        "Regras: Se o cliente relatar falha tecnica, queda, cobranca, estorno ou troca de plano e a ferramenta ainda nao rodou, chame a ferramenta adequada. "
+        "Caso contrario, escreva diretamente a resposta final concisa (2-3 frases) ancorada apenas nos fatos verificados. Nunca invente valores ou planos."
+    )
+
+
+def _compose_grounded_fact(state: AgentState) -> tuple[str, bool, str | None]:
+    customer = state["customer"]
+    lang = state.get("lang", "pt")
+    en = lang == "en"
+    pending = state.get("pending_approval")
+    records = state.get("tool_calls", [])
+    usage_note = get_usage_note(customer["id"], lang)
+
+    if pending:
+        summary = pending["summary_en"] if en else pending["summary_pt"]
+        fact = (
+            f"{customer['name']}, I verified your diagnostics and invoice. Because this action modifies billing or subscription state, human supervisor approval is required: {summary}"
+            if en
+            else f"{customer['name']}, verifiquei o diagnóstico da linha e sua fatura. Como esta ação altera cobrança ou contrato, aguardo aprovação humana (HITL): {summary}"
+        )
+        return fact, False, None
+
+    for rec in reversed(records):
+        if rec["tool"] == "apply_bill_credit":
+            out = rec["output"]
+            if rec["status"] == "blocked":
+                if out.get("error") == "exceeds_max_cap":
+                    fact = (
+                        f"{customer['name']}, policy guardrail blocked the requested credit of R$ {out['requested_brl']:.2f} (maximum allowed cap is R$ {out['max_cap_brl']:.2f})."
+                        if en
+                        else f"{customer['name']}, o guardrail de política bloqueou o crédito de R$ {out['requested_brl']:.2f} (limite máximo permitido é R$ {out['max_cap_brl']:.2f})."
+                    )
+                else:
+                    fact = (
+                        f"{customer['name']}, I checked your network and invoice (R$ {customer['invoice_total']}) and found zero outages or duplicate charges, so policy does not authorize a refund."
+                        if en
+                        else f"{customer['name']}, consultei sua rede e sua fatura de R$ {customer['invoice_total']} e não há quedas nem cobranças indevidas; a política não autoriza estorno."
+                    )
+                return fact, False, None
+            if rec["status"] == "executed":
+                cred = out["credited_brl"]
+                new_tot = out["new_invoice_total_brl"]
+                fact = (
+                    f"{customer['name']}, credit of R$ {cred:.2f} applied! Your updated demo invoice total is R$ {new_tot:.2f}."
+                    if en
+                    else f"{customer['name']}, crédito de R$ {cred:.2f} aplicado com sucesso! Sua fatura fictícia atualizada é de R$ {new_tot:.2f}."
+                )
+                return fact, False, None
+
+        if rec["tool"] == "change_or_cancel_plan" and rec["status"] == "blocked":
+            fact = (
+                "Your profile does not authorize promotional upgrades (LGPD). I can still help with support or billing."
+                if en
+                else "Seu perfil nao autoriza ofertas ou upgrades promocionais (LGPD). Posso ajudar com suporte ou fatura."
+            )
+            return fact, False, None
+
+    if state.get("handoff"):
+        net_rec = next((r for r in records if r["tool"] == "check_network_status"), None)
+        note = f" ({net_rec['output']['note_en' if en else 'note_pt']})" if net_rec else ""
+        fact = (
+            f"{customer['name']}, I'm escalating your request to our specialized human support team right away (simulation){note}."
+            if en
+            else f"{customer['name']}, vou encaminhar seu pedido ao atendimento especializado (simulacao){note}."
+        )
+        return fact, False, None
+
+    intent = _infer_intent(
+        state["message"], records, bool(state.get("handoff")), bool(state.get("enable_hitl"))
+    )
+    if intent == "billing":
+        bill_rec = next((r for r in records if r["tool"] == "get_billing_details"), None)
+        extra = ""
+        if bill_rec and bill_rec["output"].get("disputable_charge_brl", 0) > 0:
+            extra = (
+                f" Note: {bill_rec['output']['dispute_reason_en']}"
+                if en
+                else f" Observacao: {bill_rec['output']['dispute_reason_pt']}"
+            )
+        fact = (
+            f"{customer['name']}, your current demo invoice is R$ {customer['invoice_total']}.{extra} No real billing system was queried."
+            if en
+            else f"{customer['name']}, sua fatura ficticia e de R$ {customer['invoice_total']}.{extra} Nenhuma cobranca real foi consultada."
+        )
+        return fact, False, None
+
+    if intent == "offer":
+        if customer.get("marketing_opt_in") is not True:
+            fact = (
+                "Your profile does not authorize promotional offers (LGPD). I can still help with your plan or support."
+                if en
+                else "Seu perfil nao autoriza ofertas. Posso ajudar com seu plano ou atendimento."
+            )
+            return fact, False, None
+        offer_txt = get_localized_offer(tuple(sorted(customer["interests"])), lang)
+        return offer_txt, False, offer_txt
+
+    resolved = is_resolution_message(state["message"])
+    if resolved and customer.get("marketing_opt_in") is True:
+        offer_txt = get_localized_offer(tuple(sorted(customer["interests"])), lang)
+        fact = (
+            f"Glad everything is working well, {customer['name']}! By the way, based on {usage_note}, I'd also like to share a tailored offer: {offer_txt}"
+            if en
+            else f"Que otimo saber que esta tudo certo, {customer['name']}! Alias, vendo {usage_note}, quero te apresentar uma oferta sob medida: {offer_txt}"
+        )
+        return fact, True, offer_txt
+    if resolved:
+        fact = (
+            f"Glad everything is working well, {customer['name']}! Feel free to reach out anytime if you need support with your {customer['plan']} plan."
+            if en
+            else f"Que otimo saber que esta tudo certo, {customer['name']}! Qualquer duvida sobre o seu plano {customer['plan']}, estou por aqui."
+        )
+        return fact, True, None
+
+    fact = (
+        f"Hi, {customer['name']}! Your current demo plan is {customer['plan']}. Is everything working well, or can I help with any issue or your bill?"
+        if en
+        else f"Oi, {customer['name']}! Seu plano ficticio e {customer['plan']}. Posso ajudar com fatura, ofertas ou atendimento."
+    )
+    return fact, False, None
 
 
 def agent_node(state: AgentState) -> dict[str, Any]:
     steps = state.get("step_count", 0)
+    llm_calls = state.get("llm_calls", 0)
+    records = list(state.get("tool_calls", []))
+    message = state["message"]
+
+    # 0.00s Fast-Path: pure greetings & resolution wrap-ups skip LLM completely.
+    if steps == 0 and (is_pure_greeting(message) or is_resolution_message(message)):
+        return {"planned_calls": [], "fast_path": True, "intent": "faq"}
+
     if steps >= MAX_REACT_STEPS or state.get("pending_approval"):
         return {"planned_calls": []}
-    planned = _plan_with_llm_if_ambiguous(state)
-    return {"planned_calls": planned, "step_count": steps + (1 if planned else 0)}
+
+    # Fast deterministic tool planning (0.00s) for explicit telecom workflows.
+    planned = _plan_deterministic_tools(state)
+    if planned:
+        return {"planned_calls": planned, "step_count": steps + 1}
+
+    # Single unified ReAct LLM call: either requests tools OR outputs final reply directly.
+    llm = _get_llm(temperature=0.2)
+    if llm is None:
+        return {"planned_calls": []}
+
+    fact, resolved, upsell_offer = _compose_grounded_fact(state)
+    enriched: AgentState = {
+        **state,
+        "resolved_signal": resolved,
+        "upsell_offer": upsell_offer,
+    }
+    sys_prompt = _build_react_system_prompt(enriched, fact)
+    history = (state.get("messages") or [{"role": "user", "content": message}])[-6:]
+    lc_messages: list[Any] = [SystemMessage(content=sys_prompt)]
+    for item in history:
+        role = item.get("role", "user")
+        content = item.get("content", "")
+        if role == "user":
+            lc_messages.append(HumanMessage(content=content))
+        else:
+            lc_messages.append({"role": role, "content": content})
+
+    # Allow tool calling only when no tools have run yet (e.g. typo or ambiguous query).
+    can_bind = llm_calls == 0 and not records and hasattr(llm, "bind_tools")
+    runner = llm.bind_tools(TELECOM_TOOLS) if can_bind else llm
+    try:
+        response = runner.invoke(lc_messages)
+    except Exception:
+        return {"planned_calls": [], "agent_reply": fact, "llm_calls": llm_calls + 1}
+
+    raw_calls = getattr(response, "tool_calls", None)
+    if can_bind and isinstance(raw_calls, list) and raw_calls:
+        valid_calls = [
+            {"name": c["name"], "args": dict(c.get("args") or {})}
+            for c in raw_calls
+            if isinstance(c, dict) and c.get("name")
+        ]
+        if valid_calls:
+            return {
+                "planned_calls": valid_calls,
+                "step_count": steps + 1,
+                "llm_calls": llm_calls + 1,
+            }
+
+    content = str(getattr(response, "content", "") or "").strip()
+    return {
+        "planned_calls": [],
+        "agent_reply": content or fact,
+        "llm_calls": llm_calls + 1,
+        "resolved_signal": resolved,
+        "upsell_offer": upsell_offer,
+    }
 
 
 def route_after_agent(state: AgentState) -> Literal["tools", "finalize"]:
@@ -550,9 +752,7 @@ def tools_node(state: AgentState) -> dict[str, Any]:
         elif name == "apply_bill_credit":
             amt = float(args.get("amount_brl", 0.0))
             reason = str(args.get("reason", "customer_request"))
-            status, out = evaluate_credit_policy(
-                cid, amt, reason, approved=not enable_hitl
-            )
+            status, out = evaluate_credit_policy(cid, amt, reason, approved=not enable_hitl)
             records.append({"tool": name, "args": args, "status": status, "output": out})
             if status == "blocked":
                 blocked = True
@@ -625,190 +825,29 @@ def route_after_tools(state: AgentState) -> Literal["agent", "finalize"]:
     return "agent"
 
 
-def generate_llm_reply(state: AgentState, grounded_fact: str) -> str:
-    llm = _get_llm(temperature=0.4)
-    if llm is None:
-        return grounded_fact
+def finalize_node(state: AgentState) -> dict[str, Any]:
+    """Pure-Python 0.00s finalizer: zero LLM calls."""
     customer = state["customer"]
     lang = state.get("lang", "pt")
-    lang_instruction = (
-        "Respond naturally in English."
-        if lang == "en"
-        else "Responda de forma natural e acolhedora em portugues do Brasil."
-    )
-    upsell_offer = state.get("upsell_offer")
-    usage_note = state.get("usage_note") or get_usage_note(customer["id"], lang)
-    if upsell_offer:
-        upsell_rule = (
-            f"The customer's issue is resolved or they asked for offers, and marketing opt-in is authorized. "
-            f"Warmly wrap up and naturally add: 'By the way, based on your usage ({usage_note}), I'd also like to share a tailored offer: {upsell_offer}'."
-            if lang == "en"
-            else f"O cliente confirmou que esta tudo certo ou pediu ofertas, e possui opt-in autorizado. "
-            f"Feche de forma acolhedora e diga naturalmente: 'Aliás, olhando o seu perfil de consumo ({usage_note}), queria te apresentar uma oferta sob medida: {upsell_offer}'."
-        )
-    else:
-        upsell_rule = (
-            "IMPORTANT: Do NOT pitch or mention any upsell, upgrade, or promotional offer right now. "
-            "Focus strictly on the grounded fact and tool results."
-        )
-
-    tool_summary = json.dumps(state.get("tool_calls", []), ensure_ascii=False)
-    system_prompt = (
-        "You are a warm, care-first telecom ReAct AI agent. "
-        f"{lang_instruction} "
-        f"Customer: {customer['name']} | Current Plan: {customer['plan']} | "
-        f"Invoice: R$ {customer['invoice_total']} | Route: {state.get('intent', 'faq')}. "
-        f"Executed tools & policy outcomes: {tool_summary}. "
-        f"Mandatory grounded fact to include accurately: {grounded_fact} "
-        f"{upsell_rule} "
-        "Strict rules: NEVER invent prices, credits, or plans outside the grounded fact; "
-        "keep the response concise (2-3 sentences)."
-    )
-    history = (state.get("messages") or [{"role": "user", "content": state["message"]}])[-6:]
-    try:
-        response = llm.invoke([{"role": "system", "content": system_prompt}, *history])
-        content = str(response.content or "").strip()
-        return content or grounded_fact
-    except Exception:
-        return grounded_fact
-
-
-def _compose_grounded_fact(state: AgentState) -> tuple[str, bool, str | None]:
-    customer = state["customer"]
-    lang = state.get("lang", "pt")
-    en = lang == "en"
-    pending = state.get("pending_approval")
     records = state.get("tool_calls", [])
     usage_note = get_usage_note(customer["id"], lang)
-
-    if pending:
-        summary = pending["summary_en"] if en else pending["summary_pt"]
-        fact = (
-            f"{customer['name']}, I verified your diagnostics and invoice. Because this action modifies billing or subscription state, human supervisor approval is required: {summary}"
-            if en
-            else f"{customer['name']}, verifiquei o diagnóstico da linha e sua fatura. Como esta ação altera cobrança ou contrato, aguardo aprovação humana (HITL): {summary}"
-        )
-        return fact, False, None
-
-    for rec in reversed(records):
-        if rec["tool"] == "apply_bill_credit":
-            out = rec["output"]
-            if rec["status"] == "blocked":
-                err = out.get("error", "")
-                if err == "exceeds_max_cap":
-                    fact = (
-                        f"{customer['name']}, policy guardrail blocked the requested credit of R$ {out['requested_brl']:.2f} (maximum allowed cap is R$ {out['max_cap_brl']:.2f})."
-                        if en
-                        else f"{customer['name']}, o guardrail de política bloqueou o crédito de R$ {out['requested_brl']:.2f} (limite máximo permitido é R$ {out['max_cap_brl']:.2f})."
-                    )
-                else:
-                    fact = (
-                        f"{customer['name']}, I checked your network and invoice (R$ {customer['invoice_total']}) and found zero outages or duplicate charges, so policy does not authorize a refund."
-                        if en
-                        else f"{customer['name']}, consultei sua rede e sua fatura de R$ {customer['invoice_total']} e não há quedas nem cobranças indevidas; a política não autoriza estorno."
-                    )
-                return fact, False, None
-            if rec["status"] == "executed":
-                cred = out["credited_brl"]
-                new_tot = out["new_invoice_total_brl"]
-                fact = (
-                    f"{customer['name']}, credit of R$ {cred:.2f} applied! Your updated demo invoice total is R$ {new_tot:.2f}."
-                    if en
-                    else f"{customer['name']}, crédito de R$ {cred:.2f} aplicado com sucesso! Sua fatura fictícia atualizada é de R$ {new_tot:.2f}."
-                )
-                return fact, False, None
-
-        if rec["tool"] == "change_or_cancel_plan" and rec["status"] == "blocked":
-            fact = (
-                "Your profile does not authorize promotional upgrades (LGPD). I can still help with support or billing."
-                if en
-                else "Seu perfil nao autoriza ofertas ou upgrades promocionais (LGPD). Posso ajudar com suporte ou fatura."
-            )
-            return fact, False, None
-
-    if state.get("handoff"):
-        net_rec = next((r for r in records if r["tool"] == "check_network_status"), None)
-        note = ""
-        if net_rec:
-            note = f" ({net_rec['output']['note_en' if en else 'note_pt']})"
-        fact = (
-            f"{customer['name']}, I'm escalating your request to our specialized human support team right away (simulation){note}."
-            if en
-            else f"{customer['name']}, vou encaminhar seu pedido ao atendimento especializado (simulacao){note}."
-        )
-        return fact, False, None
-
-    intent = state.get("intent", "faq")
-    if intent == "billing":
-        bill_rec = next((r for r in records if r["tool"] == "get_billing_details"), None)
-        extra = ""
-        if bill_rec and bill_rec["output"].get("disputable_charge_brl", 0) > 0:
-            extra = (
-                f" Note: {bill_rec['output']['dispute_reason_en']}"
-                if en
-                else f" Observacao: {bill_rec['output']['dispute_reason_pt']}"
-            )
-        fact = (
-            f"{customer['name']}, your current demo invoice is R$ {customer['invoice_total']}.{extra} No real billing system was queried."
-            if en
-            else f"{customer['name']}, sua fatura ficticia e de R$ {customer['invoice_total']}.{extra} Nenhuma cobranca real foi consultada."
-        )
-        return fact, False, None
-
-    if intent == "offer":
-        if customer.get("marketing_opt_in") is not True:
-            fact = (
-                "Your profile does not authorize promotional offers (LGPD). I can still help with your plan or support."
-                if en
-                else "Seu perfil nao autoriza ofertas. Posso ajudar com seu plano ou atendimento."
-            )
-            return fact, False, None
-        offer_txt = get_localized_offer(tuple(sorted(customer["interests"])), lang)
-        return offer_txt, False, offer_txt
-
-    resolved = is_resolution_message(state["message"])
-    if resolved and customer.get("marketing_opt_in") is True:
-        offer_txt = get_localized_offer(tuple(sorted(customer["interests"])), lang)
-        fact = (
-            f"Glad everything is working well, {customer['name']}! By the way, based on {usage_note}, I'd also like to share a tailored offer: {offer_txt}"
-            if en
-            else f"Que otimo saber que esta tudo certo, {customer['name']}! Alias, vendo {usage_note}, quero te apresentar uma oferta sob medida: {offer_txt}"
-        )
-        return fact, True, offer_txt
-    if resolved:
-        fact = (
-            f"Glad everything is working well, {customer['name']}! Feel free to reach out anytime if you need support with your {customer['plan']} plan."
-            if en
-            else f"Que otimo saber que esta tudo certo, {customer['name']}! Qualquer duvida sobre o seu plano {customer['plan']}, estou por aqui."
-        )
-        return fact, True, None
-
-    fact = (
-        f"Hi, {customer['name']}! Your current demo plan is {customer['plan']}. Is everything working well, or can I help with any issue or your bill?"
-        if en
-        else f"Oi, {customer['name']}! Seu plano ficticio e {customer['plan']}. Posso ajudar com fatura, ofertas ou atendimento."
-    )
-    return fact, False, None
-
-
-def finalize_node(state: AgentState) -> dict[str, Any]:
-    customer = state["customer"]
-    lang = state.get("lang", "pt")
-    usage_note = get_usage_note(customer["id"], lang)
     pending = state.get("pending_approval")
-    fact, resolved, upsell_offer = _compose_grounded_fact(state)
+    intent = _infer_intent(
+        state["message"], records, bool(state.get("handoff")), bool(state.get("enable_hitl"))
+    )
+
+    if state.get("agent_reply") and not pending:
+        reply = state["agent_reply"]
+        resolved = bool(state.get("resolved_signal"))
+        upsell_offer = state.get("upsell_offer")
+    else:
+        reply, resolved, upsell_offer = _compose_grounded_fact(state)
+
     status: Literal["completed", "pending_approval"] = (
         "pending_approval" if pending else "completed"
     )
-    enriched: AgentState = {
-        **state,
-        "resolved_signal": resolved,
-        "upsell_offer": upsell_offer,
-        "usage_note": usage_note,
-        "status": status,
-    }
-    reply = fact if pending else generate_llm_reply(enriched, fact)
     return {
+        "intent": intent,
         "reply": reply,
         "status": status,
         "resolved_signal": resolved,
@@ -820,13 +859,11 @@ def finalize_node(state: AgentState) -> dict[str, Any]:
 
 def build_graph():
     builder = StateGraph(AgentState)
-    builder.add_node("classify", classify)
     builder.add_node("agent", agent_node)
     builder.add_node("tools", tools_node)
     builder.add_node("finalize", finalize_node)
 
-    builder.add_edge(START, "classify")
-    builder.add_edge("classify", "agent")
+    builder.add_edge(START, "agent")
     builder.add_conditional_edges("agent", route_after_agent)
     builder.add_conditional_edges("tools", route_after_tools)
     builder.add_edge("finalize", END)
@@ -851,7 +888,7 @@ def _build_config(
             "customer_tier": customer["plan"],
             "opt_in_marketing": customer.get("marketing_opt_in") is True,
             "prompt_version": PROMPT_VERSION,
-            "router_mode": "react-multi-step",
+            "router_mode": "react-single-loop",
         },
     }
     tracer_pair = _get_secure_tracer()
@@ -881,7 +918,9 @@ def respond(
                 "thread_id": tid,
                 "enable_hitl": enable_hitl,
                 "messages": [{"role": "user", "content": message}],
+                "fast_path": False,
                 "step_count": 0,
+                "llm_calls": 0,
                 "planned_calls": [],
                 "tool_calls": [],
                 "pending_approval": None,
@@ -891,6 +930,7 @@ def respond(
                 "queue": None,
                 "resolved_signal": False,
                 "upsell_offer": None,
+                "agent_reply": None,
             },
             config=config,
         )
@@ -935,8 +975,6 @@ def resolve_pending_approval(
     records: list[ToolCallRecord] = list(saved_values.get("tool_calls", []))
     tool_name = pending["tool"]
     args = pending["args"]
-    handoff = False
-    queue: str | None = None
 
     if not approved:
         records.append(
@@ -988,8 +1026,8 @@ def resolve_pending_approval(
         "pending_approval": None,
         "tool_calls": records,
         "reply": reply,
-        "handoff": handoff,
-        "queue": queue,
+        "handoff": False,
+        "queue": None,
         "messages": [{"role": "assistant", "content": reply}],
     }
     try:

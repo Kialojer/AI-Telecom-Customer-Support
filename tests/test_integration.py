@@ -177,11 +177,12 @@ class PostgresAdapterTests(unittest.TestCase):
 
 
 class OpenAILLMTests(unittest.TestCase):
-    """Verify ChatOpenAI integration, multi-turn UUID memory, and LGPD consent guardrails."""
+    """Verify ChatOpenAI integration, multi-turn UUID memory, single-loop LLM budgets, and LGPD."""
 
-    def _mock_llm(self, reply_text: str):
+    def _mock_llm(self, reply_text: str, tool_calls=None):
         llm = MagicMock()
-        llm.invoke.return_value = MagicMock(content=reply_text)
+        llm.bind_tools.return_value = llm
+        llm.invoke.return_value = MagicMock(content=reply_text, tool_calls=tool_calls or [])
         return llm
 
     def test_openai_reply_uses_grounded_context_and_multi_turn_uuid(self):
@@ -193,16 +194,37 @@ class OpenAILLMTests(unittest.TestCase):
             r2 = graph.respond(customer, "Obrigado!", thread_id=r1["thread_id"])
         self.assertEqual(r1["intent"], "billing")
         self.assertEqual(r1["reply"], "Ola Ana! Sua fatura e de R$ 99,90.")
+        self.assertEqual(r1["llm_calls"], 1)
+        self.assertEqual(r2["llm_calls"], 0)
+        self.assertTrue(r2["fast_path"])
+        self.assertEqual(mock_llm.invoke.call_count, 1)
         self.assertEqual(r1["thread_id"], r2["thread_id"])
         self.assertGreaterEqual(len(r2["messages"]), 4)
         chat_cls.assert_called_with(
             model='gpt-4o-mini',
             api_key='sk-test-key',
-            temperature=0.4,
+            temperature=0.2,
             timeout=20,
             max_retries=0,
             store=False,
         )
+
+    def test_fast_path_greeting_uses_zero_llm_calls_and_typo_uses_single_call(self):
+        mock_llm = self._mock_llm("I can help troubleshoot your technical issue right away.")
+        customer = deepcopy(postgres.DEMO_CUSTOMERS[0])
+        with patch.dict(os.environ, {'OPENAI_API_KEY': 'sk-test-key', 'LANGSMITH_TRACING': 'false'}), \
+                patch.object(graph, 'ChatOpenAI', return_value=mock_llm):
+            hi = graph.respond(customer, "hi", lang="en")
+            self.assertEqual(hi["llm_calls"], 0)
+            self.assertTrue(hi["fast_path"])
+            self.assertEqual(mock_llm.invoke.call_count, 0)
+
+            typo = graph.respond(customer, "i have tecnical problem", lang="en")
+            self.assertEqual(typo["llm_calls"], 1)
+            self.assertEqual(mock_llm.invoke.call_count, 1)
+            self.assertIn("troubleshoot", typo["reply"])
+            sys_msg = mock_llm.invoke.call_args.args[0][0].content
+            self.assertIn("Respond strictly in English", sys_msg)
 
     def test_openai_respects_custom_base_url_and_lgpd_consent(self):
         mock_llm = self._mock_llm("Sem problemas, Carla! Posso ajudar com seu plano atual.")
@@ -216,10 +238,11 @@ class OpenAILLMTests(unittest.TestCase):
             res = graph.respond(customer, "Tem alguma oferta?")
         self.assertEqual(res["intent"], "offer")
         self.assertEqual(res["reply"], "Sem problemas, Carla! Posso ajudar com seu plano atual.")
+        self.assertEqual(res["llm_calls"], 1)
         chat_cls.assert_called_with(
             model='gpt-4o-mini',
             api_key='sk-local',
-            temperature=0.4,
+            temperature=0.2,
             timeout=20,
             max_retries=0,
             base_url='http://localhost:11434/v1',
@@ -256,7 +279,8 @@ class InteractiveUITests(unittest.TestCase):
         self.assertFalse(data['upsell']['show'])
         self.assertFalse(data['upsell']['eligible'])
         self.assertEqual(data['upsell']['reason'], 'awaiting_resolution')
-        self.assertIn('classify', data['trace_nodes'])
+        self.assertIn('agent', data['trace_nodes'])
+        self.assertNotIn('classify', data['trace_nodes'])
         self.assertNotIn('upsell', data['trace_nodes'])
 
         # Turn 2: Customer confirms all good / resolved -> usage-based upsell triggers!
@@ -350,7 +374,7 @@ class PIIMaskingAndTracingTests(unittest.TestCase):
         self.assertIn('lgpd:masked', config['tags'])
         self.assertEqual(config['metadata']['customer_tier'], 'Fibra 500 Demo')
         self.assertTrue(config['metadata']['opt_in_marketing'])
-        self.assertEqual(config['metadata']['prompt_version'], 'v2.0-react')
+        self.assertEqual(config['metadata']['prompt_version'], 'v2.1-react-fast')
         self.assertEqual(config['callbacks'], [fake_tracer])
         waiter.assert_called_once()
         fake_client.flush.assert_called_once()

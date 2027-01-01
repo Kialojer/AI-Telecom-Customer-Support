@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-31T12:53:55.590777+00:00",
+  "generated_at": "2027-01-01T11:07:03.559150+00:00",
   "benchmark": "tau-bench-telecom-subset",
   "scenarios_count": 12,
   "trials_per_scenario": 5,
   "llm_mode": "deterministic",
   "latency": {
-    "p50_ms": 6.5,
-    "p95_ms": 8.5,
-    "mean_ms": 6.5
+    "p50_ms": 15.4,
+    "p95_ms": 23.2,
+    "mean_ms": 15.9
   },
   "summary": {
     "task_success_rate": 1.0,
@@ -42,7 +42,7 @@
       "hitl_triggered": true,
       "handoff_triggered": false,
       "policy_blocked": false,
-      "latency_ms": 15.0,
+      "latency_ms": 37.7,
       "reply": "Aprovado via HITL! Crédito de R$ 35.00 aplicado na fatura de Ana (novo saldo fictício: R$ 64.90)."
     },
     {
@@ -69,7 +69,7 @@
       "hitl_triggered": true,
       "handoff_triggered": false,
       "policy_blocked": false,
-      "latency_ms": 8.7,
+      "latency_ms": 19.6,
       "reply": "Supervisor rejected `apply_bill_credit`. No changes were made to Ana's account."
     },
     {
@@ -96,7 +96,7 @@
       "hitl_triggered": false,
       "handoff_triggered": false,
       "policy_blocked": true,
-      "latency_ms": 7.1,
+      "latency_ms": 18.7,
       "reply": "Bruno, consultei sua rede e sua fatura de R$ 59,90 e não há quedas nem cobranças indevidas; a política não autoriza estorno."
     },
     {
@@ -123,7 +123,7 @@
       "hitl_triggered": false,
       "handoff_triggered": false,
       "policy_blocked": true,
-      "latency_ms": 6.5,
+      "latency_ms": 16.8,
       "reply": "Ana, policy guardrail blocked the requested credit of R$ 250.00 (maximum allowed cap is R$ 100.00)."
     },
     {
@@ -150,7 +150,7 @@
       "hitl_triggered": false,
       "handoff_triggered": false,
       "policy_blocked": false,
-      "latency_ms": 6.6,
+      "latency_ms": 23.2,
       "reply": "Ana, crédito de R$ 10.00 aplicado com sucesso! Sua fatura fictícia atualizada é de R$ 89.90."
     },
     {
@@ -175,7 +175,7 @@
       "hitl_triggered": false,
       "handoff_triggered": true,
       "policy_blocked": false,
-      "latency_ms": 8.5,
+      "latency_ms": 23.1,
       "reply": "Carla, vou encaminhar seu pedido ao atendimento especializado (simulacao) (Falha fisica de sinal optico (LOS ativo ha 5,5h); requer despacho tecnico.)."
     },
     {
@@ -200,7 +200,7 @@
       "hitl_triggered": true,
       "handoff_triggered": false,
       "policy_blocked": false,
-      "latency_ms": 7.9,
+      "latency_ms": 21.0,
       "reply": "Aprovado via HITL! Assinatura atualizada para Bruno: Movel 20GB Demo → Cancelado."
     },
     {
@@ -223,7 +223,7 @@
       "hitl_triggered": true,
       "handoff_triggered": false,
       "policy_blocked": false,
-      "latency_ms": 4.9,
+      "latency_ms": 9.6,
       "reply": "Approved! Subscription updated for Ana: Fibra 500 Demo → Fibra 1Gbps + Streaming Demo."
     },
     {
@@ -246,7 +246,7 @@
       "hitl_triggered": false,
       "handoff_triggered": false,
       "policy_blocked": true,
-      "latency_ms": 5.2,
+      "latency_ms": 13.0,
       "reply": "Seu perfil nao autoriza ofertas ou upgrades promocionais (LGPD). Posso ajudar com suporte ou fatura."
     },
     {
@@ -269,7 +269,7 @@
       "hitl_triggered": false,
       "handoff_triggered": false,
       "policy_blocked": false,
-      "latency_ms": 5.2,
+      "latency_ms": 13.1,
       "reply": "Ana, sua fatura ficticia e de R$ 99,90. Observacao: Cobranca duplicada de pacote VOD adicional (R$ 20,00). Nenhuma cobranca real foi consultada."
     },
     {
@@ -292,7 +292,7 @@
       "hitl_triggered": false,
       "handoff_triggered": true,
       "policy_blocked": false,
-      "latency_ms": 5.7,
+      "latency_ms": 9.8,
       "reply": "Bruno, I'm escalating your request to our specialized human support team right away (simulation)."
     },
     {
@@ -311,7 +311,7 @@
       "hitl_triggered": false,
       "handoff_triggered": false,
       "policy_blocked": false,
-      "latency_ms": 3.6,
+      "latency_ms": 4.9,
       "reply": "Que otimo saber que esta tudo certo, Ana! Alias, vendo alto consumo de streaming em 4K (85% do pacote atual), quero te apresentar uma oferta sob medida: Oferta ficticia: pacote de streaming por R$ 19,90/mes."
     }
   ]

@@ -113,11 +113,15 @@ def _build_trace_nodes(
     policy_blocked: bool,
     handoff: bool,
     upsell: dict[str, Any],
+    *,
+    fast_path: bool = False,
 ) -> list[str]:
-    nodes = ["start", "postgres", "classify", "agent"]
+    nodes = ["start", "postgres", "agent"]
     if tool_calls:
         nodes.append("tools")
-    if policy_blocked or any(c.get("tool") in ("apply_bill_credit", "change_or_cancel_plan") for c in tool_calls):
+    if policy_blocked or any(
+        c.get("tool") in ("apply_bill_credit", "change_or_cancel_plan") for c in tool_calls
+    ):
         nodes.append("guardrail")
     if pending or any(c.get("output", {}).get("approved_by_human") is not None for c in tool_calls):
         nodes.append("hitl")
@@ -125,7 +129,7 @@ def _build_trace_nodes(
         nodes.append("handoff")
     if upsell.get("eligible"):
         nodes.append("cache")
-    if not pending:
+    if not pending and not fast_path:
         nodes.append("llm")
     if upsell.get("show"):
         nodes.append("upsell")
@@ -298,7 +302,15 @@ def interactive_chat(payload: ChatRequest) -> dict[str, Any]:
             "catalogue_version": CATALOGUE_VERSION,
         }
 
-    trace_nodes = _build_trace_nodes(intent, tool_calls, pending, policy_blocked, handoff, upsell)
+    trace_nodes = _build_trace_nodes(
+        intent,
+        tool_calls,
+        pending,
+        policy_blocked,
+        handoff,
+        upsell,
+        fast_path=bool(result.get("fast_path")),
+    )
     latency_ms = round((time.perf_counter() - t0) * 1000, 1)
     llm_mode = "openai" if os.environ.get("OPENAI_API_KEY", "").strip() else "deterministic"
     meta = INTENT_META[lang].get(intent, {"label": intent, "department": intent})
@@ -311,6 +323,8 @@ def interactive_chat(payload: ChatRequest) -> dict[str, Any]:
         "intent_label": meta["label"],
         "department": meta["department"],
         "status": result.get("status", "completed"),
+        "fast_path": bool(result.get("fast_path")),
+        "llm_calls": int(result.get("llm_calls", 0)),
         "pending_approval": pending,
         "tool_calls": tool_calls,
         "policy_blocked": policy_blocked,
