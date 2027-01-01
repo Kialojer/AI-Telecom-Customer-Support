@@ -188,7 +188,7 @@ class OpenAILLMTests(unittest.TestCase):
     def test_openai_reply_uses_grounded_context_and_multi_turn_uuid(self):
         mock_llm = self._mock_llm("Ola Ana! Sua fatura e de R$ 99,90.")
         customer = deepcopy(postgres.DEMO_CUSTOMERS[0])
-        with patch.dict(os.environ, {'OPENAI_API_KEY': 'sk-test-key', 'OPENAI_MODEL': 'gpt-4o-mini', 'LANGSMITH_TRACING': 'false'}), \
+        with patch.dict(os.environ, {'OPENAI_API_KEY': 'sk-test-key', 'OPENAI_MODEL': 'gpt-6-luna', 'LANGSMITH_TRACING': 'false'}), \
                 patch.object(graph, 'ChatOpenAI', return_value=mock_llm) as chat_cls:
             r1 = graph.respond(customer, "Quero ver minha fatura")
             r2 = graph.respond(customer, "Obrigado!", thread_id=r1["thread_id"])
@@ -201,12 +201,12 @@ class OpenAILLMTests(unittest.TestCase):
         self.assertEqual(r1["thread_id"], r2["thread_id"])
         self.assertGreaterEqual(len(r2["messages"]), 4)
         chat_cls.assert_called_with(
-            model='gpt-4o-mini',
+            model='gpt-6-luna',
             api_key='sk-test-key',
-            temperature=0.2,
             timeout=20,
             max_retries=0,
             store=False,
+            reasoning_effort='none',
         )
 
     def test_fast_path_greeting_uses_zero_llm_calls_and_typo_uses_single_call(self):
@@ -240,12 +240,12 @@ class OpenAILLMTests(unittest.TestCase):
         self.assertEqual(res["reply"], "Sem problemas, Carla! Posso ajudar com seu plano atual.")
         self.assertEqual(res["llm_calls"], 1)
         chat_cls.assert_called_with(
-            model='gpt-4o-mini',
+            model='gpt-6-luna',
             api_key='sk-local',
-            temperature=0.2,
             timeout=20,
             max_retries=0,
             base_url='http://localhost:11434/v1',
+            temperature=0.2,
         )
 
 

@@ -33,7 +33,7 @@ load_dotenv()
 os.environ["LANGSMITH_TRACING"] = "false"
 os.environ["LANGCHAIN_TRACING_V2"] = "false"
 
-DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
+DEFAULT_OPENAI_MODEL = "gpt-6-luna"
 DEFAULT_LANGSMITH_PROJECT = "AI-Telecom-Support"
 PROMPT_VERSION = "v2.1-react-fast"
 MAX_REACT_STEPS = 4
@@ -242,14 +242,18 @@ def _get_llm(temperature: float = 0.2) -> ChatOpenAI | None:
     kwargs: dict[str, Any] = {
         "model": model,
         "api_key": api_key,
-        "temperature": temperature,
         "timeout": 20,
         "max_retries": 0,
     }
     if base_url:
         kwargs["base_url"] = base_url
+        kwargs["temperature"] = temperature
     else:
         kwargs["store"] = False
+        if model.startswith("gpt-6"):
+            kwargs["reasoning_effort"] = "none"
+        else:
+            kwargs["temperature"] = temperature
     return ChatOpenAI(**kwargs)
 
 
